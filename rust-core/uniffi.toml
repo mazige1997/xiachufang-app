@@ -1,0 +1,3 @@
+[bindings.kotlin]
+package_name = "com.xcf.kitchen.core"
+cdylib_name = "xcf_core"

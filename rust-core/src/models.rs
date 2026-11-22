@@ -1,0 +1,222 @@
+//! UniFFI record 结构 + 服务器 JSON 的防御性解析辅助。
+//!
+//! 下厨房接口部分字段结构会随版本漂移，因此外层信封（status/content/cursor）
+//! 强解析，业务对象用 serde_json::Value + 路径/候选键提取，缺字段降级为空串。
+
+use serde_json::Value;
+
+// ---------- UniFFI records（Kotlin 侧字段名自动转 camelCase） ----------
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct FeedCell {
+    pub title: String,
+    pub image: String,
+    pub url: String,
+    pub author_name: String,
+    pub recipe_id: String,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct FeedPage {
+    pub cells: Vec<FeedCell>,
+    pub next_cursor: String,
+    pub has_next: bool,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct SearchCell {
+    pub title: String,
+    pub image: String,
+    pub author_name: String,
+    pub recipe_id: String,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct SearchPage {
+    pub cells: Vec<SearchCell>,
+    pub next_cursor: String,
+    pub has_next: bool,
+    pub total: u64,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct Author {
+    pub id: String,
+    pub name: String,
+    pub photo: String,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct Ingredient {
+    pub name: String,
+    pub amount: String,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct Step {
+    pub text: String,
+    pub image: String,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct RecipeDetail {
+    pub id: String,
+    pub name: String,
+    pub image: String,
+    pub author: Author,
+    pub ingredients: Vec<Ingredient>,
+    pub steps: Vec<Step>,
+    pub stats_json: String,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct DishCell {
+    pub id: String,
+    pub image: String,
+    pub author_name: String,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct DishPage {
+    pub dishes: Vec<DishCell>,
+    pub next_cursor: String,
+    pub has_next: bool,
+}
+
+// ---------- 解析辅助 ----------
+
+/// 按 JSON 路径取字符串（缺路径返回空串）。
+pub fn str_at(v: &Value, path: &[&str]) -> String {
+    let mut cur = v;
+    for key in path {
+        match cur.get(key) {
+            Some(next) => cur = next,
+            None => return String::new(),
+        }
+    }
+    cur.as_str().unwrap_or("").to_string()
+}
+
+/// 依次尝试候选键，返回第一个非空字符串。
+pub fn first_str(v: &Value, keys: &[&str]) -> String {
+    for k in keys {
+        let s = str_at(v, &[k]);
+        if !s.is_empty() {
+            return s;
+        }
+    }
+    String::new()
+}
+
+/// 图片/头像字段宽容解析：字符串直接用；对象则依次尝试常见 URL 键。
+pub fn url_from(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Object(_) => first_str(
+            v,
+            &[
+                "url",
+                "main_url",
+                "http_url",
+                "original_url",
+                "middle_url",
+                "photo",
+                "photo160",
+                "photo60",
+            ],
+        ),
+        _ => String::new(),
+    }
+}
+
+/// 分页游标（content.cursor.next / has_next）。
+pub fn cursor_info(content: &Value) -> (String, bool) {
+    let cursor = content.get("cursor").unwrap_or(&Value::Null);
+    let next = cursor
+        .get("next")
+        .map(|n| match n {
+            Value::String(s) => s.clone(),
+            other => other.to_string(),
+        })
+        .unwrap_or_default();
+    let has_next = cursor.get("has_next").and_then(|h| h.as_bool()).unwrap_or(false);
+    (next, has_next)
+}
+
+/// 首页瀑布流卡片：标题取 title_1st/2nd/3rd 回退链；recipe_id 从 url 提取。
+pub fn cell_from_feed(v: &Value) -> FeedCell {
+    let url = str_at(v, &["url"]);
+    FeedCell {
+        title: {
+            let t = first_str(v, &["title_1st", "title_2nd", "title_3rd"]);
+            if t.is_empty() {
+                str_at(v, &["identification"])
+            } else {
+                t
+            }
+        },
+        image: url_from(&v.get("image").unwrap_or(&Value::Null)),
+        url,
+        author_name: str_at(v, &["author", "name"]),
+        recipe_id: {
+            let direct = first_str(v, &["recipe_id"]);
+            if direct.is_empty() {
+                let u = str_at(v, &["url"]);
+                recipe_id_from_url(&u)
+            } else {
+                direct
+            }
+        },
+    }
+}
+
+/// 从 `https://www.xiachufang.com/recipe/<id>/...` 形态的 URL 提取菜谱 id。
+pub fn recipe_id_from_url(url: &str) -> String {
+    if let Some(idx) = url.find("/recipe/") {
+        let rest = &url[idx + "/recipe/".len()..];
+        let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if !digits.is_empty() {
+            return digits;
+        }
+    }
+    String::new()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn recipe_id_from_url_ok() {
+        assert_eq!(recipe_id_from_url("https://www.xiachufang.com/recipe/107835090/?x=1"), "107835090");
+        assert_eq!(recipe_id_from_url("https://www.xiachufang.com/recipe/12345/"), "12345");
+        assert_eq!(recipe_id_from_url("https://www.xiachufang.com/cook/1/"), "");
+    }
+
+    #[test]
+    fn str_at_and_first_str() {
+        let v = json!({"a": {"b": "hi"}, "c": ""});
+        assert_eq!(str_at(&v, &["a", "b"]), "hi");
+        assert_eq!(str_at(&v, &["a", "missing"]), "");
+        assert_eq!(first_str(&v, &["missing"]), "");
+    }
+
+    #[test]
+    fn url_from_variants() {
+        assert_eq!(url_from(&json!("http://x/y.jpg")), "http://x/y.jpg");
+        assert_eq!(url_from(&json!({"url": "http://a/1.jpg"})), "http://a/1.jpg");
+        assert_eq!(url_from(&json!({"main_url": "http://a/2.jpg"})), "http://a/2.jpg");
+        assert_eq!(url_from(&json!(123)), "");
+    }
+
+    #[test]
+    fn cursor_info_defaults() {
+        let (next, has_next) = cursor_info(&json!({"cursor": {"next": "abc", "has_next": true}}));
+        assert_eq!(next, "abc");
+        assert!(has_next);
+        let (next2, has_next2) = cursor_info(&json!({}));
+        assert_eq!(next2, "");
+        assert!(!has_next2);
+    }
+}
