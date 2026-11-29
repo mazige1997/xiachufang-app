@@ -100,7 +100,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Guard: signing secrets must be configured
+      - name: "Guard: signing secrets must be configured"
         env:
           B64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
           PW: ${{ secrets.ANDROID_SIGNING_KEYSTORE_PASSWORD }}
