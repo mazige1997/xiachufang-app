@@ -42,6 +42,10 @@ private val Palette = listOf(
     Color(0xFFFF8A80),
 )
 
+/** 内存上限：轨迹条数与单条轨迹点数封顶，防止长时间使用无限增长。 */
+private const val MAX_TRAILS = 60
+private const val MAX_POINTS_PER_TRAIL = 1500
+
 private data class Trail(val color: Color, val points: MutableList<Offset>)
 
 private fun trailColor(id: PointerId): Color =
@@ -117,7 +121,8 @@ fun MultiTouchPlayground(sampleImageUrl: String?) {
                                             )
                                             active[change.id] = t
                                             trails.add(t)
-                                        } else {
+                                            if (trails.size > MAX_TRAILS) trails.removeAt(0)
+                                        } else if (trail.points.size < MAX_POINTS_PER_TRAIL) {
                                             trail.points.add(change.position)
                                         }
                                         lastPositions =

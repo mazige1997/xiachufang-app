@@ -1,4 +1,9 @@
 //! 下厨房 API 客户端实现（对应 Python 参考实现 `xiachufang_api.py` 的请求包装与集中 API 模块）。
+//!
+//! 性能与健壮性约定：
+//! - 解析层全程借用（`&Value`），不深拷贝响应子树（详情页响应可达 MB 级）
+//! - 信封强校验（status/error/code），业务对象防御性提取（字段漂移降级为空串）
+//! - 登录态失效（HTTP 463 / code 1178）统一映射为带提示的 `ApiError::Api`
 
 use std::sync::RwLock;
 use std::time::Duration;
@@ -17,6 +22,11 @@ MicroMessenger/8.0.49(0x18003137) NetType/WIFI Language/zh_CN";
 pub const SESSION_EXPIRED_HTTP_STATUS: u16 = 463;
 pub const SESSION_EXPIRED_CODE: i64 = 1178;
 
+const DEFAULT_CONNECT_TIMEOUT_SECS: u32 = 10;
+const DEFAULT_TOTAL_TIMEOUT_SECS: u32 = 20;
+const CONNECT_TIMEOUT_RANGE: (u32, u32) = (1, 120);
+const TOTAL_TIMEOUT_RANGE: (u32, u32) = (5, 300);
+
 /// 非平坦错误：变体携带完整消息，Kotlin 侧 `ApiException.Network/Api` 可取到。
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum ApiError {
@@ -34,50 +44,40 @@ pub struct XcfClient {
     agent: ureq::Agent,
 }
 
-/// wx.request 的 query 序列化：布尔小写 true/false，字符串原样，其余转 JSON 文本。
-fn query_str(v: &Value) -> String {
-    match v {
-        Value::String(s) => s.clone(),
-        Value::Bool(b) => b.to_string(),
-        other => other.to_string(),
-    }
-}
-
-fn parse_response(resp: ureq::Response) -> Result<Value, ApiError> {
-    resp.into_json::<Value>()
-        .map_err(|e| ApiError::Api(format!("响应 JSON 解析失败: {e}")))
-}
-
-fn handle_err(err: ureq::Error) -> ApiError {
-    match err {
-        ureq::Error::Status(code, resp) => {
-            let body_text = resp.into_string().unwrap_or_default();
-            let v: Value = serde_json::from_str(&body_text).unwrap_or(Value::Null);
-            let biz_code = v.get("code").and_then(|c| c.as_i64()).unwrap_or(code as i64);
-            let msg = v
-                .get("msg")
-                .and_then(|m| m.as_str())
-                .unwrap_or("")
-                .to_string();
-            if code == SESSION_EXPIRED_HTTP_STATUS {
-                return ApiError::Api(format!(
-                    "code=1178 HTTP=463 登录态已失效，请重新登录。{msg}"
-                ));
-            }
-            ApiError::Api(format!("code={biz_code} HTTP={code} {msg}"))
-        }
-        other => ApiError::Network(other.to_string()),
-    }
-}
-
-#[uniffi::export]
 impl XcfClient {
     /// `pdid`：设备号（Kotlin 侧持久化的 uuid）；`session_key`：登录态 sk，未登录传空串。
+    /// 默认连接超时 10s、总超时 20s（移动网络建议在弱网环境调大）。
     #[uniffi::constructor]
     pub fn new(pdid: String, session_key: String) -> Self {
+        Self::with_timeouts(
+            pdid,
+            session_key,
+            DEFAULT_CONNECT_TIMEOUT_SECS,
+            DEFAULT_TOTAL_TIMEOUT_SECS,
+        )
+    }
+
+    /// 可配超时构造器（秒）。入参越界时收敛到安全区间，避免 0/极端值。
+    #[uniffi::constructor]
+    pub fn new_with_timeouts(
+        pdid: String,
+        session_key: String,
+        connect_timeout_secs: u32,
+        total_timeout_secs: u32,
+    ) -> Self {
+        Self::with_timeouts(pdid, session_key, connect_timeout_secs, total_timeout_secs)
+    }
+
+    fn with_timeouts(
+        pdid: String,
+        session_key: String,
+        connect_timeout_secs: u32,
+        total_timeout_secs: u32,
+    ) -> Self {
+        let (connect, total) = clamp_timeouts(connect_timeout_secs, total_timeout_secs);
         let agent = ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_secs(10))
-            .timeout(Duration::from_secs(20))
+            .timeout_connect(Duration::from_secs(connect))
+            .timeout(Duration::from_secs(total))
             .user_agent(DEFAULT_USER_AGENT)
             .build();
         Self {
@@ -87,14 +87,22 @@ impl XcfClient {
             agent,
         }
     }
+}
 
-    pub fn set_session(&self, session_key: String) {
-        *self.session.write().unwrap() = session_key;
-    }
+fn clamp_timeouts(connect: u32, total: u32) -> (u64, u64) {
+    let c = connect.clamp(CONNECT_TIMEOUT_RANGE.0, CONNECT_TIMEOUT_RANGE.1);
+    let t = total
+        .clamp(TOTAL_TIMEOUT_RANGE.0, TOTAL_TIMEOUT_RANGE.1)
+        .max(c);
+    (u64::from(c), u64::from(t))
 }
 
 /// 内部辅助方法（serde 类型不进 FFI，不参与 UniFFI 导出）。
 impl XcfClient {
+    pub(crate) fn set_session_internal(&self, session_key: String) {
+        *self.session.write().unwrap() = session_key;
+    }
+
     fn full_url(&self, path_or_url: &str) -> String {
         if path_or_url.starts_with("http") {
             path_or_url.to_string()
@@ -103,7 +111,7 @@ impl XcfClient {
         }
     }
 
-    /// 公共参数（还原自包装函数 408D45C1...js），调用方数据优先。
+    /// 公共参数（还原自包装函数 408D45C1...js），调用方数据优先（setdefault 语义）。
     fn common_data(&self, data: &Map<String, Value>) -> Map<String, Value> {
         let mut out = data.clone();
         let sk = self.session.read().unwrap().clone();
@@ -112,18 +120,19 @@ impl XcfClient {
         }
         out.entry("is_weapp".to_string()).or_insert(json!(true));
         out.entry("weapp_src".to_string()).or_insert(json!("xcf"));
-        out.entry("origin".to_string()).or_insert(json!("xcf-weapp"));
+        out.entry("origin".to_string())
+            .or_insert(json!("xcf-weapp"));
         out.retain(|_, v| !v.is_null());
         out
     }
 
     fn envelope(&self, v: Value) -> Result<Value, ApiError> {
-        let status = v.get("status").and_then(|s| s.as_str()).unwrap_or("");
-        let code = v.get("code").and_then(|c| c.as_i64());
+        let status = v.get("status").and_then(Value::as_str).unwrap_or("");
+        let code = v.get("code").and_then(Value::as_i64);
         if status == "error" || code == Some(SESSION_EXPIRED_CODE) {
             let msg = v
                 .get("msg")
-                .and_then(|m| m.as_str())
+                .and_then(Value::as_str)
                 .unwrap_or("接口返回错误")
                 .to_string();
             return Err(ApiError::Api(format!("code={} {msg}", code.unwrap_or(0))));
@@ -157,6 +166,11 @@ impl XcfClient {
 
 #[uniffi::export]
 impl XcfClient {
+    /// 更新登录态（sk）。登录成功后调用，后续请求自动携带。
+    pub fn set_session(&self, session_key: String) {
+        self.set_session_internal(session_key);
+    }
+
     /// 首页瀑布流推荐（getPopularRecipesV2）。
     pub fn fetch_home_feed(&self, size: u32, cursor: String) -> Result<FeedPage, ApiError> {
         let mut data = Map::new();
@@ -165,13 +179,13 @@ impl XcfClient {
             data.insert("cursor".to_string(), json!(cursor));
         }
         let body = self.get_json("/v2/homepage/paged_waterfall_recommendations.json", &data)?;
-        let content = body.get("content").cloned().unwrap_or(Value::Null);
+        let content = body.get("content").unwrap_or(&Value::Null);
         let cells = content
             .get("cells")
-            .and_then(|c| c.as_array())
+            .and_then(Value::as_array)
             .map(|arr| arr.iter().map(cell_from_feed).collect())
             .unwrap_or_default();
-        let (next_cursor, has_next) = cursor_info(&content);
+        let (next_cursor, has_next) = cursor_info(content);
         Ok(FeedPage {
             cells,
             next_cursor,
@@ -180,7 +194,12 @@ impl XcfClient {
     }
 
     /// 通用搜索（searchRecipe，小程序固定 search_type=1091）。
-    pub fn search_recipes(&self, q: String, size: u32, cursor: String) -> Result<SearchPage, ApiError> {
+    pub fn search_recipes(
+        &self,
+        q: String,
+        size: u32,
+        cursor: String,
+    ) -> Result<SearchPage, ApiError> {
         let mut data = Map::new();
         data.insert("q".to_string(), json!(q));
         data.insert("size".to_string(), json!(size));
@@ -189,31 +208,36 @@ impl XcfClient {
         }
         data.insert("search_type".to_string(), json!(1091));
         let body = self.post_json("/v2/search/universal_search_v2.json", &data)?;
-        let content = body.get("content").cloned().unwrap_or(Value::Null);
+        let content = body.get("content").unwrap_or(&Value::Null);
         let cells = content
             .get("content")
-            .and_then(|c| c.as_array())
+            .and_then(Value::as_array)
             .map(|arr| {
                 arr.iter()
-                    .filter(|item| item.get("style").and_then(|s| s.as_str()) == Some("recipe_item"))
+                    .filter(|item| item.get("style").and_then(Value::as_str) == Some("recipe_item"))
                     .map(|item| {
                         let obj = item
                             .get("content")
                             .and_then(|c| c.get("object"))
-                            .cloned()
-                            .unwrap_or(Value::Null);
+                            .unwrap_or(&Value::Null);
                         SearchCell {
-                            title: first_str(&obj, &["name", "title"]),
-                            image: url_from(&obj.get("image").unwrap_or(&Value::Null)),
-                            author_name: str_at(&obj, &["author", "name"]),
-                            recipe_id: first_str(&obj, &["id"]),
+                            title: first_str(obj, &["name", "title"]),
+                            image: url_from(obj.get("image").unwrap_or(&Value::Null)),
+                            author_name: str_at(obj, &["author", "name"]),
+                            recipe_id: first_str(obj, &["id"]),
                         }
                     })
                     .collect()
             })
             .unwrap_or_default();
-        let total = content.get("total").and_then(|t| t.as_u64()).unwrap_or(0);
-        let (next_cursor, has_next) = cursor_info(&content);
+        let total = content
+            .get("total")
+            .and_then(|t| {
+                t.as_u64()
+                    .or_else(|| t.as_str().and_then(|s| s.parse().ok()))
+            })
+            .unwrap_or(0);
+        let (next_cursor, has_next) = cursor_info(content);
         Ok(SearchPage {
             cells,
             next_cursor,
@@ -228,14 +252,11 @@ impl XcfClient {
         data.insert("id".to_string(), json!(recipe_id));
         data.insert("mode".to_string(), json!("full"));
         let body = self.get_json("/v2/recipes/show_v2.json", &data)?;
-        let recipe = body
-            .pointer("/content/recipe")
-            .cloned()
-            .unwrap_or(Value::Null);
-        let author_v = recipe.get("author").cloned().unwrap_or(Value::Null);
+        let recipe = body.pointer("/content/recipe").unwrap_or(&Value::Null);
+        let author_v = recipe.get("author").unwrap_or(&Value::Null);
         let ingredients = recipe
             .get("ingredient")
-            .and_then(|i| i.as_array())
+            .and_then(Value::as_array)
             .map(|arr| {
                 arr.iter()
                     .map(|item| Ingredient {
@@ -247,30 +268,30 @@ impl XcfClient {
             .unwrap_or_default();
         let steps = recipe
             .get("instruction")
-            .and_then(|i| i.as_array())
+            .and_then(Value::as_array)
             .map(|arr| {
                 arr.iter()
                     .map(|item| Step {
                         text: first_str(item, &["text", "step", "desc"]),
-                        image: url_from(&item.get("image").unwrap_or(&Value::Null)),
+                        image: url_from(item.get("image").unwrap_or(&Value::Null)),
                     })
                     .collect()
             })
             .unwrap_or_default();
         Ok(RecipeDetail {
-            id: first_str(&recipe, &["id"]),
-            name: first_str(&recipe, &["name"]),
-            image: url_from(&recipe.get("image").unwrap_or(&Value::Null)),
+            id: first_str(recipe, &["id"]),
+            name: first_str(recipe, &["name"]),
+            image: url_from(recipe.get("image").unwrap_or(&Value::Null)),
             author: Author {
-                id: first_str(&author_v, &["id"]),
-                name: first_str(&author_v, &["name"]),
-                photo: url_from(&author_v.get("photo").unwrap_or(&Value::Null)),
+                id: first_str(author_v, &["id"]),
+                name: first_str(author_v, &["name"]),
+                photo: url_from(author_v.get("photo").unwrap_or(&Value::Null)),
             },
             ingredients,
             steps,
             stats_json: recipe
                 .get("stats")
-                .map(|s| s.to_string())
+                .map(Value::to_string)
                 .unwrap_or_default(),
         })
     }
@@ -302,15 +323,12 @@ impl XcfClient {
         let body = self.get_json("/v2/search/keyword_hour.json", &Map::new())?;
         let keywords = body
             .pointer("/content/keywords")
-            .and_then(|k| k.as_array())
+            .and_then(Value::as_array)
             .map(|arr| {
                 arr.iter()
-                    .map(|item| {
-                        if let Some(s) = item.as_str() {
-                            s.to_string()
-                        } else {
-                            first_str(item, &["name", "keyword", "word"])
-                        }
+                    .map(|item| match item.as_str() {
+                        Some(s) => s.to_string(),
+                        None => first_str(item, &["name", "keyword", "word"]),
                     })
                     .collect()
             })
@@ -319,11 +337,47 @@ impl XcfClient {
     }
 }
 
+/// wx.request 的 query 序列化：布尔小写 true/false，字符串原样，其余转 JSON 文本。
+fn query_str(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Bool(b) => b.to_string(),
+        other => other.to_string(),
+    }
+}
+
+fn parse_response(resp: ureq::Response) -> Result<Value, ApiError> {
+    resp.into_json::<Value>()
+        .map_err(|e| ApiError::Api(format!("响应 JSON 解析失败: {e}")))
+}
+
+fn handle_err(err: ureq::Error) -> ApiError {
+    match err {
+        ureq::Error::Status(code, resp) => {
+            let body_text = resp.into_string().unwrap_or_default();
+            let v: Value = serde_json::from_str(&body_text).unwrap_or(Value::Null);
+            let biz_code = v.get("code").and_then(Value::as_i64).unwrap_or(code as i64);
+            let msg = v
+                .get("msg")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            if code == SESSION_EXPIRED_HTTP_STATUS {
+                return ApiError::Api(format!(
+                    "code=1178 HTTP=463 登录态已失效，请重新登录。{msg}"
+                ));
+            }
+            ApiError::Api(format!("code={biz_code} HTTP={code} {msg}"))
+        }
+        other => ApiError::Network(other.to_string()),
+    }
+}
+
 fn dish_page(body: &Value) -> Result<DishPage, ApiError> {
-    let content = body.get("content").cloned().unwrap_or(Value::Null);
+    let content = body.get("content").unwrap_or(&Value::Null);
     let dishes = content
         .get("dishes")
-        .and_then(|d| d.as_array())
+        .and_then(Value::as_array)
         .map(|arr| {
             arr.iter()
                 .map(|item| DishCell {
@@ -331,7 +385,7 @@ fn dish_page(body: &Value) -> Result<DishPage, ApiError> {
                     image: {
                         let main = first_str(item, &["main_pic"]);
                         if main.is_empty() {
-                            url_from(&item.get("image").unwrap_or(&Value::Null))
+                            url_from(item.get("image").unwrap_or(&Value::Null))
                         } else {
                             main
                         }
@@ -341,10 +395,121 @@ fn dish_page(body: &Value) -> Result<DishPage, ApiError> {
                 .collect()
         })
         .unwrap_or_default();
-    let (next_cursor, has_next) = cursor_info(&content);
+    let (next_cursor, has_next) = cursor_info(content);
     Ok(DishPage {
         dishes,
         next_cursor,
         has_next,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn query_str_serializes_like_wx_request() {
+        assert_eq!(query_str(&json!(true)), "true");
+        assert_eq!(query_str(&json!(false)), "false");
+        assert_eq!(query_str(&json!("可乐鸡翅")), "可乐鸡翅");
+        assert_eq!(query_str(&json!(1091)), "1091");
+        assert_eq!(query_str(&json!([1, 2])), "[1,2]");
+    }
+
+    #[test]
+    fn common_data_injects_defaults_and_caller_data_wins() {
+        let client = XcfClient::new("pdid-1".into(), "sk-1".into());
+        let mut data = Map::new();
+        data.insert("weapp_src".to_string(), json!("custom"));
+        data.insert("nil".to_string(), Value::Null);
+        let out = client.common_data(&data);
+        assert_eq!(out.get("weapp_src"), Some(&json!("custom")));
+        assert_eq!(out.get("sk"), Some(&json!("sk-1")));
+        assert_eq!(out.get("is_weapp"), Some(&json!(true)));
+        assert_eq!(out.get("origin"), Some(&json!("xcf-weapp")));
+        assert!(!out.contains_key("nil"), "null 值不应进入请求参数");
+    }
+
+    #[test]
+    fn common_data_omits_sk_when_not_logged_in() {
+        let client = XcfClient::new("pdid-2".into(), String::new());
+        let out = client.common_data(&Map::new());
+        assert!(!out.contains_key("sk"));
+        assert!(out.contains_key("is_weapp"));
+    }
+
+    #[test]
+    fn envelope_passes_ok_body() {
+        let client = XcfClient::new("p".into(), String::new());
+        let ok = client
+            .envelope(json!({"status": "ok", "content": {"a": 1}}))
+            .expect("ok body should pass");
+        assert_eq!(ok.pointer("/content/a"), Some(&json!(1)));
+    }
+
+    #[test]
+    fn envelope_rejects_error_with_code_and_msg() {
+        let client = XcfClient::new("p".into(), String::new());
+        let err = client
+            .envelope(json!({"status": "error", "code": 1015, "msg": "参数类型错误"}))
+            .expect_err("error body must fail");
+        match err {
+            ApiError::Api(msg) => {
+                assert!(msg.contains("1015"), "msg={msg}");
+                assert!(msg.contains("参数类型错误"), "msg={msg}");
+            }
+            other => panic!("unexpected variant: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn envelope_flags_session_expired_even_without_error_status() {
+        let client = XcfClient::new("p".into(), String::new());
+        let err = client
+            .envelope(json!({"code": 1178}))
+            .expect_err("1178 must be treated as expired");
+        assert!(matches!(err, ApiError::Api(_)));
+    }
+
+    #[test]
+    fn handle_err_maps_463_to_session_expired_hint() {
+        let resp = ureq::Response::new(SESSION_EXPIRED_HTTP_STATUS, "Forbidden", "{}").unwrap();
+        let err = handle_err(ureq::Error::Status(SESSION_EXPIRED_HTTP_STATUS, resp));
+        match err {
+            ApiError::Api(msg) => assert!(msg.contains("1178"), "msg={msg}"),
+            other => panic!("unexpected variant: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn handle_err_maps_http_error_with_biz_code() {
+        let resp =
+            ureq::Response::new(400, "Bad Request", r#"{"code": 1015, "msg": "bad"}"#).unwrap();
+        let err = handle_err(ureq::Error::Status(400, resp));
+        match err {
+            ApiError::Api(msg) => {
+                assert!(msg.contains("1015"), "msg={msg}");
+                assert!(msg.contains("HTTP=400"), "msg={msg}");
+            }
+            other => panic!("unexpected variant: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn timeouts_are_clamped_and_total_at_least_connect() {
+        assert_eq!(clamp_timeouts(0, 0), (1, 5));
+        assert_eq!(clamp_timeouts(999, 999), (120, 300));
+        assert_eq!(clamp_timeouts(60, 10), (60, 60), "total 不得小于 connect");
+    }
+
+    #[test]
+    fn set_session_updates_common_data() {
+        let client = XcfClient::new("p".into(), String::new());
+        let before = client.common_data(&Map::new());
+        assert!(!before.contains_key("sk"));
+        client.set_session_internal("sk-9".into());
+        let after = client.common_data(&Map::new());
+        assert_eq!(after.get("sk"), Some(&json!("sk-9")));
+    }
 }

@@ -53,7 +53,12 @@ fn live_search_and_detail_chain() {
         .expect("recipe detail should succeed");
     assert_eq!(detail.id, recipe_id);
     assert!(!detail.name.is_empty());
-    println!("detail: {} ingredients={} steps={}", detail.name, detail.ingredients.len(), detail.steps.len());
+    println!(
+        "detail: {} ingredients={} steps={}",
+        detail.name,
+        detail.ingredients.len(),
+        detail.steps.len()
+    );
 
     let dishes = c
         .recipe_dishes(recipe_id, String::new())
@@ -64,7 +69,9 @@ fn live_search_and_detail_chain() {
 #[test]
 #[ignore = "live network"]
 fn live_popular_keywords() {
-    let kws = client().popular_keywords().expect("keywords should succeed");
+    let kws = client()
+        .popular_keywords()
+        .expect("keywords should succeed");
     assert!(!kws.is_empty(), "keywords should not be empty");
     println!("keywords: {:?}", &kws[..kws.len().min(5)]);
 }

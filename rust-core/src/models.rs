@@ -139,7 +139,10 @@ pub fn cursor_info(content: &Value) -> (String, bool) {
             other => other.to_string(),
         })
         .unwrap_or_default();
-    let has_next = cursor.get("has_next").and_then(|h| h.as_bool()).unwrap_or(false);
+    let has_next = cursor
+        .get("has_next")
+        .and_then(|h| h.as_bool())
+        .unwrap_or(false);
     (next, has_next)
 }
 
@@ -155,7 +158,7 @@ pub fn cell_from_feed(v: &Value) -> FeedCell {
                 t
             }
         },
-        image: url_from(&v.get("image").unwrap_or(&Value::Null)),
+        image: url_from(v.get("image").unwrap_or(&Value::Null)),
         url,
         author_name: str_at(v, &["author", "name"]),
         recipe_id: {
@@ -189,8 +192,14 @@ mod tests {
 
     #[test]
     fn recipe_id_from_url_ok() {
-        assert_eq!(recipe_id_from_url("https://www.xiachufang.com/recipe/107835090/?x=1"), "107835090");
-        assert_eq!(recipe_id_from_url("https://www.xiachufang.com/recipe/12345/"), "12345");
+        assert_eq!(
+            recipe_id_from_url("https://www.xiachufang.com/recipe/107835090/?x=1"),
+            "107835090"
+        );
+        assert_eq!(
+            recipe_id_from_url("https://www.xiachufang.com/recipe/12345/"),
+            "12345"
+        );
         assert_eq!(recipe_id_from_url("https://www.xiachufang.com/cook/1/"), "");
     }
 
@@ -205,8 +214,14 @@ mod tests {
     #[test]
     fn url_from_variants() {
         assert_eq!(url_from(&json!("http://x/y.jpg")), "http://x/y.jpg");
-        assert_eq!(url_from(&json!({"url": "http://a/1.jpg"})), "http://a/1.jpg");
-        assert_eq!(url_from(&json!({"main_url": "http://a/2.jpg"})), "http://a/2.jpg");
+        assert_eq!(
+            url_from(&json!({"url": "http://a/1.jpg"})),
+            "http://a/1.jpg"
+        );
+        assert_eq!(
+            url_from(&json!({"main_url": "http://a/2.jpg"})),
+            "http://a/2.jpg"
+        );
         assert_eq!(url_from(&json!(123)), "");
     }
 

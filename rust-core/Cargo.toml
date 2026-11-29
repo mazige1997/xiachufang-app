@@ -19,10 +19,14 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 
-# Android 交叉编译用 rustls（经 NDK clang 构建 ring，避免 openssl 依赖）；
-# 宿主机（cargo check / live test）用 native-tls（Windows 即 schannel），无需 C 编译器。
-[target.'cfg(target_os = "android")'.dependencies]
-ureq = { version = "2.10", default-features = false, features = ["tls", "json"] }
+# TLS 策略：
+# - Android / Linux/macOS 宿主：rustls（纯 Rust，交叉编译无需 openssl/系统 TLS）。
+#   注意 ureq 2.12 的 "native-tls" feature 不会自动配置 TLS 后端（运行时会报
+#   "no TLS backend is configured"），必须使用 "tls"。
+# - Windows 宿主仅用于 cargo check（本机 GNU 工具链缺 dlltool 无法链接，
+#   且避免 ring 的 C 编译依赖），故不启用 TLS —— 该平台核心不可发 HTTPS 请求。
+[target.'cfg(target_os = "windows")'.dependencies]
+ureq = { version = "2.12", default-features = false, features = ["json"] }
 
-[target.'cfg(not(target_os = "android"))'.dependencies]
-ureq = { version = "2.10", default-features = false, features = ["native-tls", "json"] }
+[target.'cfg(not(target_os = "windows"))'.dependencies]
+ureq = { version = "2.12", default-features = false, features = ["tls", "json"] }

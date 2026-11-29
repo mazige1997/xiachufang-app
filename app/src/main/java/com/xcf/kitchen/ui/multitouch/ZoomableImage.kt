@@ -1,9 +1,12 @@
 package com.xcf.kitchen.ui.multitouch
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateRotation
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -13,24 +16,39 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.awaitFirstDown
+
+private const val MAX_SCALE = 6f
+private const val DOUBLE_TAP_SCALE = 2.5f
+private const val ZOOMED_THRESHOLD = 1.01f
 
 /**
- * 多点触摸图片：双指捏合缩放 / 双指平移 / 双指旋转，双击复位。
- *
- * detectTransformGestures（transformable）同时消费多个指针的位移，
- * 是标准的 Android 多点触摸变换手势实现。
+ * 多点触摸图片（企业级手势实现）：
+ * - 双指：捏合缩放 / 平移 / 旋转（calculateZoom/Pan/Rotation，多指针实时变换）
+ * - 单指：仅在放大后拦截平移；scale==1 时不消费事件，放行父级列表滚动（手势冲突修复）
+ * - 平移边界钳制：只允许拖动 (scale-1)*容器尺寸/2，图片不会被拖出可视区
+ * - 双击：1x ↔ 2.5x 切换
+ * - url 变化自动复位；图片加载 crossfade
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ZoomableImage(
     url: String?,
@@ -38,30 +56,67 @@ fun ZoomableImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
 ) {
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
     var scale by remember { mutableFloatStateOf(1f) }
     var offsetX by remember { mutableFloatStateOf(0f) }
     var offsetY by remember { mutableFloatStateOf(0f) }
     var rotation by remember { mutableFloatStateOf(0f) }
 
-    val transformableState = rememberTransformableState { zoom, pan, rotate ->
-        scale = (scale * zoom).coerceIn(1f, 6f)
-        offsetX += pan.x
-        offsetY += pan.y
+    fun applyTransform(zoom: Float, pan: Offset, rotate: Float) {
+        scale = (scale * zoom).coerceIn(1f, MAX_SCALE)
         rotation += rotate
+        val maxX = (scale - 1f) * containerSize.width / 2f
+        val maxY = (scale - 1f) * containerSize.height / 2f
+        offsetX = (offsetX + pan.x).coerceIn(-maxX, maxX)
+        offsetY = (offsetY + pan.y).coerceIn(-maxY, maxY)
+    }
+
+    fun reset() {
+        scale = 1f
+        offsetX = 0f
+        offsetY = 0f
+        rotation = 0f
     }
 
     Box(
         modifier
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .transformable(transformableState)
+            .onSizeChanged { containerSize = it }
             .pointerInput(Unit) {
                 detectTapGestures(onDoubleTap = {
-                    scale = 1f
-                    offsetX = 0f
-                    offsetY = 0f
-                    rotation = 0f
+                    if (scale > ZOOMED_THRESHOLD) reset()
+                    else applyTransform(DOUBLE_TAP_SCALE / scale, Offset.Zero, 0f)
                 })
+            }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val pressedCount = event.changes.count { it.pressed }
+                        val zoom = event.calculateZoom()
+                        val pan = event.calculatePan()
+                        val rotate = event.calculateRotation()
+                        val hasTransform = zoom != 1f || pan != Offset.Zero || rotate != 0f
+                        when {
+                            // 多指：缩放/平移/旋转
+                            pressedCount >= 2 && hasTransform -> {
+                                applyTransform(zoom, pan, rotate)
+                                event.changes.forEach { change ->
+                                    if (change.positionChanged()) change.consume()
+                                }
+                            }
+                            // 单指且已放大：拦截平移（未放大时不消费，列表可正常滚动）
+                            pressedCount == 1 && scale > ZOOMED_THRESHOLD && pan != Offset.Zero -> {
+                                applyTransform(1f, pan, 0f)
+                                event.changes.forEach { change ->
+                                    if (change.positionChanged()) change.consume()
+                                }
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
             },
     ) {
         if (url.isNullOrBlank()) {
@@ -73,7 +128,10 @@ fun ZoomableImage(
             )
         } else {
             AsyncImage(
-                model = url,
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(url)
+                    .crossfade(true)
+                    .build(),
                 contentDescription = contentDescription,
                 modifier = Modifier
                     .fillMaxSize()
