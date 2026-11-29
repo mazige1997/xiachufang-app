@@ -58,13 +58,10 @@ jobs:
         run: cargo test --manifest-path rust-core/Cargo.toml --test live -- --ignored --nocapture
         continue-on-error: true
 
-      # runner 自带 Android SDK（许可证已预接受）；android-actions/setup-android@v3
-      # 在 cmdline-tools 16 上会因安装已下架的 "tools" 包而崩溃，故不再使用。
-      - name: Install NDK / platform / build-tools
-        run: |
-          sdkmanager --install "ndk;26.1.10909165" "platforms;android-35" "build-tools;35.0.0" > /dev/null
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.1.10909165" >> "$GITHUB_ENV"
-
+      # runner（ubuntu-latest）已预装 Android SDK：platform android-35、build-tools 35.0.0、
+      # NDK 27.3.13750724，且 ANDROID_NDK_HOME 已指向后者 —— cargo-ndk 直接可用，无需 sdkmanager。
+      # 注意：2025 年后的镜像不再把 sdkmanager 放进 PATH，如需装额外组件请用全路径
+      #   $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
       - name: Set up Gradle 8.10.2
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -156,11 +153,6 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust-core
-
-      - name: Install NDK / platform / build-tools
-        run: |
-          sdkmanager --install "ndk;26.1.10909165" "platforms;android-35" "build-tools;35.0.0" > /dev/null
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.1.10909165" >> "$GITHUB_ENV"
 
       - name: Set up Gradle 8.10.2
         uses: gradle/actions/setup-gradle@v4
