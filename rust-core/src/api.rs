@@ -44,6 +44,9 @@ pub struct XcfClient {
     agent: ureq::Agent,
 }
 
+// 构造器必须在 #[uniffi::export] 的 impl 块内才会导出到 FFI（否则 Kotlin 绑定
+// 只剩 Pointer/NoPointer 两个内部构造，无法从绑定侧创建实例）。
+#[uniffi::export]
 impl XcfClient {
     /// `pdid`：设备号（Kotlin 侧持久化的 uuid）；`session_key`：登录态 sk，未登录传空串。
     /// 默认连接超时 10s、总超时 20s（移动网络建议在弱网环境调大）。
@@ -67,7 +70,11 @@ impl XcfClient {
     ) -> Self {
         Self::with_timeouts(pdid, session_key, connect_timeout_secs, total_timeout_secs)
     }
+}
 
+// 注意：with_timeouts 是无 &self 的关联函数，不能放进 #[uniffi::export] 块
+// （宏会把块内所有 fn 按方法处理，缺接收者会编译失败）。
+impl XcfClient {
     fn with_timeouts(
         pdid: String,
         session_key: String,
