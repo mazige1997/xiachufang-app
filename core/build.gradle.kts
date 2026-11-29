@@ -51,15 +51,16 @@ val cargoBin: String = (findProperty("cargoBin") as String?) ?: "cargo"
 tasks.register<Exec>("buildRustLibs") {
     group = "rust"
     description = "cargo-ndk 交叉编译 rust-core → core/src/main/jniLibs/<abi>/libxcf_core.so"
-    workingDir(rootDir)
+    // cargo-ndk 自身会在当前目录跑 cargo metadata（不认转发给 cargo build 的
+    // --manifest-path），必须 cd 进 rust-core 执行；-o 用绝对路径，输出位置不受影响。
+    workingDir(rootProject.file("rust-core"))
     commandLine(
         cargoBin, "ndk",
         "-t", "arm64-v8a",
         "-t", "armeabi-v7a",
         "-t", "x86_64",
-        "-o", "core/src/main/jniLibs",
+        "-o", rootProject.file("core/src/main/jniLibs").absolutePath,
         "build", "--release",
-        "--manifest-path", "rust-core/Cargo.toml",
     )
     onlyIf { !project.hasProperty("skipRust") }
 }
