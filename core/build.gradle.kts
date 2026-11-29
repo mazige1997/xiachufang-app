@@ -76,16 +76,17 @@ tasks.register("generateRustBindings") {
             throw GradleException("未找到 $hostLib，请先运行 buildRustLibs")
         }
         exec {
-            workingDir(rootDir)
+            // uniffi-bindgen 库模式同样会在当前目录跑 cargo metadata（MetadataCommand
+            // 不带 manifest-path），必须 cd 进 rust-core 执行；输入输出改用绝对路径。
+            workingDir(rootProject.file("rust-core"))
             commandLine(
                 cargoBin, "run",
-                "--manifest-path", "rust-core/Cargo.toml",
                 "--bin", "uniffi-bindgen",
                 "--",
                 "generate",
-                "--library", hostLib,
+                "--library", rootProject.file(hostLib).absolutePath,
                 "--language", "kotlin",
-                "--out-dir", "core/src/main/java",
+                "--out-dir", rootProject.file("core/src/main/java").absolutePath,
             )
         }
     }
