@@ -1,41 +1,34 @@
 package com.xcf.kitchen.ui.feed
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import com.xcf.kitchen.CoreClient
-import com.xcf.kitchen.core.FeedCell
 import com.xcf.kitchen.core.XcfClient
+import com.xcf.kitchen.designsystem.component.ErrorPane
+import com.xcf.kitchen.designsystem.component.RecipeCard
+import com.xcf.kitchen.designsystem.state.FeedController
+import com.xcf.kitchen.designsystem.state.rememberFeedController
+import kotlinx.coroutines.launch
 
 @Composable
 fun FeedScreen(
@@ -44,136 +37,118 @@ fun FeedScreen(
     onOpenRecipe: (String) -> Unit,
     onHeroImage: (String?) -> Unit,
 ) {
-    var cells by remember { mutableStateOf<List<FeedCell>>(emptyList()) }
-    var cursor by remember { mutableStateOf("") }
-    var hasMore by remember { mutableStateOf(true) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val controller = rememberFeedController(core)
 
-    suspend fun load(reset: Boolean) {
-        if (loading) return
-        loading = true
-        error = null
-        try {
-            val page = CoreClient.onIo { core.fetchHomeFeed(20u, if (reset) "" else cursor) }
-            cells = if (reset) page.cells else cells + page.cells
-            cursor = page.nextCursor
-            hasMore = page.hasNext
-            if (reset && page.cells.isNotEmpty()) onHeroImage(page.cells[0].image)
-        } catch (e: Exception) {
-            error = CoreClient.errorText(e)
-            hasMore = false
-        } finally {
-            loading = false
-        }
-    }
-
-    LaunchedEffect(Unit) { load(true) }
-
-    // 触底自动加载下一页（cursor 分页）
-    val gridState = rememberLazyGridState()
-    LaunchedEffect(gridState) {
-        snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
-            .collect { last ->
-                if (hasMore && !loading && error == null && cells.isNotEmpty() && last >= cells.size - 4) {
-                    load(false)
-                }
-            }
+    // 首页首图交给多点触摸页做示例（仅在拿到非空值时上抛，不清空父级）
+    LaunchedEffect(controller.heroImage) {
+        if (controller.heroImage != null) onHeroImage(controller.heroImage)
     }
 
     Column(Modifier.fillMaxSize()) {
-        Text(
-            "下厨房 · 今日推荐",
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-        )
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(
+                "下厨房 · 今日推荐",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                "为你挑选的灵感菜谱",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
         when {
-            error != null && cells.isEmpty() -> {
-                ErrorPane(error, Modifier.weight(1f))
+            controller.error != null && controller.cells.isEmpty() -> {
+                ErrorPane(
+                    controller.error,
+                    Modifier.weight(1f),
+                    onRetry = { scope.launch { controller.load(reset = true) } },
+                )
             }
-            cells.isEmpty() && loading -> {
+            controller.cells.isEmpty() && controller.loading -> {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
             }
-            else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(columns),
-                state = gridState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(
-                    cells,
-                    key = { it.url.ifBlank { it.title + it.image } },
-                ) { cell ->
-                    FeedCard(cell) {
-                        if (cell.recipeId.isNotBlank()) onOpenRecipe(cell.recipeId)
-                    }
-                }
-                if (loading && cells.isNotEmpty()) {
-                    item {
-                        Box(
-                            Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator(Modifier.size(28.dp))
-                        }
-                    }
-                }
-            }
+            else -> FeedGrid(controller, columns, onOpenRecipe, Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun FeedCard(cell: FeedCell, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
+private fun FeedGrid(
+    controller: FeedController,
+    columns: Int,
+    onOpenRecipe: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    val gridState = rememberLazyGridState()
+
+    // 触底自动加载下一页（cursor 分页）
+    LaunchedEffect(gridState) {
+        snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+            .collect { last ->
+                if (controller.hasMore && !controller.loading && controller.error == null &&
+                    controller.cells.isNotEmpty() && last >= controller.cells.size - 4
+                ) {
+                    scope.launch { controller.load(reset = false) }
+                }
+            }
+    }
+
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(columns),
+        state = gridState,
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column {
-            AsyncImage(
-                model = cell.image.ifBlank { null },
-                contentDescription = cell.title,
-                modifier = Modifier.fillMaxWidth().height(150.dp),
-                contentScale = ContentScale.Crop,
+        // index 参与拼 key：保证唯一（防重复 key 崩溃）且稳定
+        itemsIndexed(
+            controller.cells,
+            key = { index, cell ->
+                "${index}_${cell.recipeId.ifBlank { cell.url.ifBlank { "c" } }}"
+            },
+        ) { _, cell ->
+            RecipeCard(
+                title = cell.title,
+                image = cell.image,
+                author = cell.authorName.takeIf { it.isNotBlank() },
+                onClick = { if (cell.recipeId.isNotBlank()) onOpenRecipe(cell.recipeId) },
             )
-            Column(Modifier.padding(10.dp)) {
-                Text(
-                    cell.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (cell.authorName.isNotBlank()) {
+        }
+        if (controller.error != null && controller.cells.isNotEmpty()) {
+            item(key = "error") {
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     Text(
-                        "作者：${cell.authorName}",
-                        style = MaterialTheme.typography.labelSmall,
+                        controller.error ?: "",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    TextButton(onClick = { scope.launch { controller.load(reset = false) } }) {
+                        Text("重试加载更多")
+                    }
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun ErrorPane(message: String?, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("加载失败", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                message ?: "",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
+        if (controller.loading && controller.cells.isNotEmpty()) {
+            item(key = "loading") {
+                Box(
+                    Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(Modifier.size(28.dp))
+                }
+            }
         }
     }
 }

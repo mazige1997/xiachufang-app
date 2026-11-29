@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TV 启动横幅（320×180dp，Leanback 启动器规范尺寸）：暖黑底 + 品牌锅具图形 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- 背景：深色暖黑 -->
+    <path
+        android:fillColor="#1B110F"
+        android:pathData="M0,0h320v180h-320z" />
+    <!-- 品牌红圆角底板 -->
+    <path
+        android:fillColor="#A63A26"
+        android:pathData="M96,30h128a16,16 0 0 1 16,16v88a16,16 0 0 1 -16,16h-128a16,16 0 0 1 -16,-16v-88a16,16 0 0 1 16,-16z" />
+    <!-- 蒸汽 -->
+    <path
+        android:fillColor="#FFDAD2"
+        android:pathData="M148,46c0,0 -4,7 0,14h8c-4,-7 0,-14 0,-14z" />
+    <path
+        android:fillColor="#FFDAD2"
+        android:pathData="M168,42c0,0 -4,7 0,14h8c-4,-7 0,-14 0,-14z" />
+    <!-- 锅体 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M160,70c-20,0 -34,13 -34,30h68c0,-17 -14,-30 -34,-30z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M126,104h68v9h-68z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M143,117h34l-5,15h-24z" />
+    <!-- 应用名 -->
+    <path
+        android:fillColor="#FFB5A0"
+        android:pathData="M112,150h96v4h-96z" />
+</vector>

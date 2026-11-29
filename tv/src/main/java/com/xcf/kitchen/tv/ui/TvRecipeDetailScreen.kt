@@ -1,0 +1,266 @@
+package com.xcf.kitchen.tv.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Surface as TvSurface
+import coil.compose.AsyncImage
+import com.xcf.kitchen.core.Author
+import com.xcf.kitchen.core.Ingredient
+import com.xcf.kitchen.core.RecipeDetail
+import com.xcf.kitchen.core.Step
+import com.xcf.kitchen.core.XcfClient
+import com.xcf.kitchen.designsystem.component.ErrorPane
+import com.xcf.kitchen.designsystem.state.rememberRecipeDetailController
+import com.xcf.kitchen.tv.R
+
+/**
+ * TV 菜谱详情：左侧大图/菜名/作者，右侧用料 + 图文步骤，遥控上下滚动，返回键关闭。
+ */
+@Composable
+internal fun TvRecipeDetailScreen(
+    core: XcfClient,
+    recipeId: String,
+    onBack: () -> Unit,
+) {
+    val controller = rememberRecipeDetailController(core, recipeId)
+
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TvSurface(
+                    onClick = onBack,
+                    shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
+                    colors = ClickableSurfaceDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_back),
+                        contentDescription = "返回",
+                        modifier = Modifier.padding(12.dp).size(24.dp),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    "菜谱详情",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            when {
+                controller.loading && controller.detail == null -> {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+                controller.error != null -> ErrorPane(
+                    controller.error,
+                    Modifier.weight(1f),
+                    onRetry = { controller.retry() },
+                )
+                else -> controller.detail?.let { d ->
+                    Row(Modifier.weight(1f).fillMaxWidth()) {
+                        DetailHero(d, Modifier.weight(0.38f))
+                        DetailBody(d, Modifier.weight(0.62f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailHero(d: RecipeDetail, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .fillMaxHeight()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 48.dp, end = 16.dp),
+    ) {
+        AsyncImage(
+            model = d.image.ifBlank { null },
+            contentDescription = d.name,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.85f)
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainer),
+            contentScale = ContentScale.Crop,
+        )
+        Text(
+            d.name,
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        TvAuthorRow(d.author)
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun DetailBody(d: RecipeDetail, modifier: Modifier = Modifier) {
+    LazyColumn(modifier.fillMaxHeight(), contentPadding = PaddingValues(vertical = 8.dp)) {
+        if (d.ingredients.isNotEmpty()) {
+            item(key = "ingredients") {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    Text(
+                        "用料（${d.ingredients.size}）",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(vertical = 4.dp)) {
+                            d.ingredients.forEachIndexed { index, ing ->
+                                IngredientRow(ing)
+                                if (index != d.ingredients.lastIndex) {
+                                    HorizontalDivider(
+                                        Modifier.padding(horizontal = 16.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item(key = "steps-title") {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Text("做法（${d.steps.size}）", style = MaterialTheme.typography.titleMedium)
+            }
+        }
+        itemsIndexed(d.steps) { index, step -> StepRow(index + 1, step) }
+        item(key = "bottom-space") { Spacer(Modifier.height(32.dp)) }
+    }
+}
+
+@Composable
+private fun TvAuthorRow(author: Author) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        AsyncImage(
+            model = author.photo.ifBlank { null },
+            contentDescription = author.name,
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            contentScale = ContentScale.Crop,
+        )
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(author.name.ifBlank { "匿名厨师" }, style = MaterialTheme.typography.bodyLarge)
+            if (author.id.isNotBlank()) {
+                Text(
+                    "用户 id：${author.id}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun IngredientRow(ing: Ingredient) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            ing.name.ifBlank { "食材" },
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            ing.amount,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun StepRow(no: Int, step: Step) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "$no",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            if (step.text.isNotBlank()) {
+                Text(step.text, style = MaterialTheme.typography.bodyLarge)
+            }
+            if (step.image.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                AsyncImage(
+                    model = step.image,
+                    contentDescription = "第 $no 步配图",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp)
+                        .clip(RoundedCornerShape(16.dp)),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+        }
+    }
+}

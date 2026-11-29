@@ -1,0 +1,4 @@
+<resources>
+    <!-- TV 深色基座（Compose 主题由 KitchenTheme 接管，此处仅保证启动窗口为暗色） -->
+    <style name="Theme.XcfKitchen.Tv" parent="android:Theme.Material.NoActionBar" />
+</resources>

@@ -1,7 +1,12 @@
 [versions]
 agp = "8.7.3"
-kotlin = "2.0.21"
-composeBom = "2024.10.01"
+kotlin = "2.1.20"
+# 2025.12.01 = material3 1.4.0 + compose ui/foundation 1.10.0
+# （AAR 元数据核实：minCompileSdk 35 / minAGP 8.6.0，与 AGP 8.7.3 + compileSdk 35 对齐；
+#   更新的 1.13.x/1.5.x 线要求 compileSdk 37 + AGP 9.1，暂不采用）
+composeBom = "2025.12.01"
+adaptiveNavigationSuite = "1.4.0"
+tvMaterial = "1.1.0"
 activityCompose = "1.9.3"
 coreKtx = "1.13.1"
 lifecycleRuntimeKtx = "2.8.7"
@@ -21,7 +26,10 @@ compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
 compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 compose-material3-window-size-class = { group = "androidx.compose.material3", name = "material3-window-size-class" }
+compose-material3-adaptive-navigation-suite = { group = "androidx.compose.material3", name = "material3-adaptive-navigation-suite", version.ref = "adaptiveNavigationSuite" }
 compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
+
+tv-material = { group = "androidx.tv", name = "tv-material", version.ref = "tvMaterial" }
 
 coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
 jna = { group = "net.java.dev.jna", name = "jna", version.ref = "jna" }
@@ -29,5 +37,6 @@ kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

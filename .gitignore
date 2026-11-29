@@ -1,7 +1,10 @@
 # Gradle
 .gradle/
 build/
-app/build/
+
+# Rust 交叉编译产物与生成绑定（:core 构建期生成，不入库）
+core/src/main/jniLibs/
+core/src/main/java/com/xcf/kitchen/core/xcf_core.kt
 
 # Android Studio / IntelliJ
 .idea/
@@ -11,9 +14,15 @@ captures/
 .externalNativeBuild/
 .cxx/
 
+# ZCode agent 本地配置
+.zcode/
+
 # Rust
 rust-core/target/
 rust-core/Cargo.lock.bak
+
+# 签名密钥（绝不入库）
+keystore/
 
 # 系统文件
 .DS_Store

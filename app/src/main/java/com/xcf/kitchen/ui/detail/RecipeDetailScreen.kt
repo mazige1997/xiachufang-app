@@ -27,12 +27,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,14 +35,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.xcf.kitchen.CoreClient
 import com.xcf.kitchen.R
 import com.xcf.kitchen.core.Author
 import com.xcf.kitchen.core.Ingredient
 import com.xcf.kitchen.core.RecipeDetail
 import com.xcf.kitchen.core.Step
 import com.xcf.kitchen.core.XcfClient
-import com.xcf.kitchen.ui.feed.ErrorPane
+import com.xcf.kitchen.designsystem.component.ErrorPane
+import com.xcf.kitchen.designsystem.state.rememberRecipeDetailController
 import com.xcf.kitchen.ui.multitouch.ZoomableImage
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 
@@ -59,24 +53,9 @@ fun RecipeDetailScreen(
     widthSizeClass: WindowWidthSizeClass,
     onBack: () -> Unit,
 ) {
-    var detail by remember(recipeId) { mutableStateOf<RecipeDetail?>(null) }
-    var error by remember(recipeId) { mutableStateOf<String?>(null) }
-    var loading by remember(recipeId) { mutableStateOf(true) }
-    var reloadKey by remember { mutableIntStateOf(0) }
+    val controller = rememberRecipeDetailController(core, recipeId)
 
-    LaunchedEffect(recipeId, reloadKey) {
-        loading = true
-        error = null
-        try {
-            detail = CoreClient.onIo { core.recipeDetail(recipeId) }
-        } catch (e: Exception) {
-            error = CoreClient.errorText(e)
-        } finally {
-            loading = false
-        }
-    }
-
-    Surface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
             Row(
                 Modifier.fillMaxWidth().height(52.dp),
@@ -85,16 +64,24 @@ fun RecipeDetailScreen(
                 IconButton(onClick = onBack) {
                     Icon(painterResource(R.drawable.ic_back), contentDescription = "返回")
                 }
-                Text("菜谱详情", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "菜谱详情",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             when {
-                loading -> {
+                controller.loading && controller.detail == null -> {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
                     }
                 }
-                error != null -> ErrorPane(error, Modifier.weight(1f))
-                else -> detail?.let { d ->
+                controller.error != null -> ErrorPane(
+                    controller.error,
+                    Modifier.weight(1f),
+                    onRetry = { controller.retry() },
+                )
+                else -> controller.detail?.let { d ->
                     if (widthSizeClass == WindowWidthSizeClass.Compact) {
                         DetailOnePane(d, Modifier.weight(1f))
                     } else {
@@ -114,7 +101,7 @@ private fun DetailOnePane(d: RecipeDetail, modifier: Modifier = Modifier) {
             ZoomableImage(
                 url = d.image.ifBlank { null },
                 contentDescription = d.name,
-                modifier = Modifier.fillMaxWidth().height(300.dp),
+                modifier = Modifier.fillMaxWidth().height(320.dp),
                 contentScale = ContentScale.Crop,
             )
             Column(Modifier.padding(16.dp)) {
@@ -124,24 +111,36 @@ private fun DetailOnePane(d: RecipeDetail, modifier: Modifier = Modifier) {
             }
         }
         if (d.ingredients.isNotEmpty()) {
-            item {
+            item(key = "ingredients") {
                 Column(Modifier.padding(horizontal = 16.dp)) {
-                    Text(
-                        "用料（${d.ingredients.size}）",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+                    SectionTitle("用料（${d.ingredients.size}）")
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(vertical = 4.dp)) {
+                            d.ingredients.forEachIndexed { index, ing ->
+                                IngredientRow(ing)
+                                if (index != d.ingredients.lastIndex) {
+                                    HorizontalDivider(
+                                        Modifier.padding(horizontal = 16.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
-            itemsIndexed(d.ingredients) { _, ing -> IngredientRow(ing) }
         }
-        item {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                HorizontalDivider()
-                Spacer(Modifier.height(12.dp))
-                Text("做法（${d.steps.size}）", style = MaterialTheme.typography.titleMedium)
+        item(key = "steps-title") {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                SectionTitle("做法（${d.steps.size}）")
             }
         }
         itemsIndexed(d.steps) { index, step -> StepRow(index + 1, step) }
+        item(key = "bottom-space") { Spacer(Modifier.height(24.dp)) }
     }
 }
 
@@ -168,28 +167,44 @@ private fun DetailTwoPane(d: RecipeDetail, modifier: Modifier = Modifier) {
         }
         LazyColumn(Modifier.weight(0.58f).fillMaxHeight()) {
             if (d.ingredients.isNotEmpty()) {
-                item {
-                    Text(
-                        "用料（${d.ingredients.size}）",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
-                }
-                itemsIndexed(d.ingredients) { _, ing -> IngredientRow(ing) }
-                item {
-                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                item(key = "ingredients") {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        SectionTitle("用料（${d.ingredients.size}）")
+                        Spacer(Modifier.height(8.dp))
+                        Surface(
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.padding(vertical = 4.dp)) {
+                                d.ingredients.forEachIndexed { index, ing ->
+                                    IngredientRow(ing)
+                                    if (index != d.ingredients.lastIndex) {
+                                        HorizontalDivider(
+                                            Modifier.padding(horizontal = 16.dp),
+                                            color = MaterialTheme.colorScheme.outlineVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
-            item {
-                Text(
-                    "做法（${d.steps.size}）",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
+            item(key = "steps-title") {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    SectionTitle("做法（${d.steps.size}）")
+                }
             }
             itemsIndexed(d.steps) { index, step -> StepRow(index + 1, step) }
+            item(key = "bottom-space") { Spacer(Modifier.height(24.dp)) }
         }
     }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium)
 }
 
 @Composable
@@ -198,7 +213,10 @@ private fun AuthorRow(author: Author) {
         AsyncImage(
             model = author.photo.ifBlank { null },
             contentDescription = author.name,
-            modifier = Modifier.size(36.dp).clip(CircleShape),
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             contentScale = ContentScale.Crop,
         )
         Spacer(Modifier.width(10.dp))
@@ -218,7 +236,7 @@ private fun AuthorRow(author: Author) {
 @Composable
 private fun IngredientRow(ing: Ingredient) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -238,18 +256,21 @@ private fun IngredientRow(ing: Ingredient) {
 
 @Composable
 private fun StepRow(no: Int, step: Step) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
         Box(
             Modifier
-                .size(24.dp)
+                .size(26.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary),
+                .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 "$no",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimary,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
         }
         Spacer(Modifier.width(12.dp))
@@ -262,7 +283,10 @@ private fun StepRow(no: Int, step: Step) {
                 AsyncImage(
                     model = step.image,
                     contentDescription = "第 $no 步配图",
-                    modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp)
+                        .clip(RoundedCornerShape(16.dp)),
                     contentScale = ContentScale.Crop,
                 )
             }

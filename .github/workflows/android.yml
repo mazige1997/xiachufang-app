@@ -3,12 +3,21 @@ name: Android CI
 on:
   push:
     branches: [main, master]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
+# 同一分支新提交自动取消旧构建
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   build:
-    name: Build APK (Kotlin + Rust)
+    name: Build debug APK (tests + Rust + Kotlin)
     runs-on: ubuntu-latest
 
     steps:
@@ -36,8 +45,11 @@ jobs:
         with:
           workspaces: rust-core
 
-      - name: Install OpenSSL dev headers (host tests use native-tls)
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq libssl-dev pkg-config
+      - name: Rust formatting check
+        run: cargo fmt --manifest-path rust-core/Cargo.toml -- --check
+
+      - name: Clippy (warnings as errors)
+        run: cargo clippy --manifest-path rust-core/Cargo.toml --all-targets -- -D warnings
 
       - name: Rust unit tests (host)
         run: cargo test --manifest-path rust-core/Cargo.toml
@@ -46,12 +58,11 @@ jobs:
         run: cargo test --manifest-path rust-core/Cargo.toml --test live -- --ignored --nocapture
         continue-on-error: true
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install NDK 26.1.10909165
+      # runner 自带 Android SDK（许可证已预接受）；android-actions/setup-android@v3
+      # 在 cmdline-tools 16 上会因安装已下架的 "tools" 包而崩溃，故不再使用。
+      - name: Install NDK / platform / build-tools
         run: |
-          sdkmanager --install "ndk;26.1.10909165" > /dev/null
+          sdkmanager --install "ndk;26.1.10909165" "platforms;android-35" "build-tools;35.0.0" > /dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.1.10909165" >> "$GITHUB_ENV"
 
       - name: Set up Gradle 8.10.2
@@ -59,15 +70,130 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
-      # app 模块的 buildRust 任务会依次执行：
-      #   cargo ndk (3 ABIs) → jniLibs/<abi>/libxcf_core.so
-      #   cargo run --bin uniffi-bindgen → Kotlin 绑定注入 app/src/main/java
-      - name: Build debug APK (Rust core + Kotlin app)
-        run: gradle :app:assembleDebug --stacktrace
+      # :core 模块的 buildRust 任务会依次执行：
+      #   cargo ndk (3 ABIs) → core/src/main/jniLibs/<abi>/libxcf_core.so
+      #   uniffi-bindgen（库模式）→ Kotlin 绑定注入 core/src/main/java/com/xcf/kitchen/core/
+      # :app / :tv 经依赖自动获得 .so 与绑定，一次构建两个 APK
+      - name: Build debug APKs (Rust core + app/tv)
+        run: gradle :app:assembleDebug :tv:assembleDebug --stacktrace
 
-      - name: Upload debug APK
+      - name: Upload debug APKs
         uses: actions/upload-artifact@v4
         with:
-          name: xcf-kitchen-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: xcf-kitchen-debug-apks
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            tv/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+  release:
+    name: Sign & publish GitHub Release
+    runs-on: ubuntu-latest
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout (full history for versionCode)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Guard: signing secrets must be configured
+        env:
+          B64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
+          PW: ${{ secrets.ANDROID_SIGNING_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          KEY_PW: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -z "$B64" ] && missing="$missing ANDROID_SIGNING_KEYSTORE_BASE64"
+          [ -z "$PW" ] && missing="$missing ANDROID_SIGNING_KEYSTORE_PASSWORD"
+          [ -z "$ALIAS" ] && missing="$missing ANDROID_SIGNING_KEY_ALIAS"
+          [ -z "$KEY_PW" ] && missing="$missing ANDROID_SIGNING_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::缺少 GitHub Secrets:$missing （见 README「发布与签名」）"
+            exit 1
+          fi
+
+      - name: Decode signing keystore
+        env:
+          B64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
+          PW: ${{ secrets.ANDROID_SIGNING_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          KEY_PW: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
+        run: |
+          mkdir -p keystore
+          printf '%s' "$B64" | base64 -d > keystore/xcf-release.jks
+          echo "ANDROID_SIGNING_KEYSTORE=keystore/xcf-release.jks" >> "$GITHUB_ENV"
+          echo "ANDROID_SIGNING_KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+          echo "ANDROID_SIGNING_KEY_ALIAS=$ALIAS" >> "$GITHUB_ENV"
+          echo "ANDROID_SIGNING_KEY_PASSWORD=$KEY_PW" >> "$GITHUB_ENV"
+
+      - name: Version metadata from tag
+        run: |
+          echo "VERSION_CODE=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Rust toolchain + Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk@4.1.2
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-core
+
+      - name: Install NDK / platform / build-tools
+        run: |
+          sdkmanager --install "ndk;26.1.10909165" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.1.10909165" >> "$GITHUB_ENV"
+
+      - name: Set up Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Build signed release (APK + AAB, app + tv)
+        run: gradle :app:assembleRelease :app:bundleRelease :tv:assembleRelease :tv:bundleRelease -PappVersionName="$VERSION_NAME" -PappVersionCode="$VERSION_CODE" --stacktrace
+
+      - name: Verify APK signatures
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
+          for APK in app/build/outputs/apk/release/*.apk tv/build/outputs/apk/release/*.apk; do
+            "$APKSIGNER" verify --print-certs "$APK"
+            echo "signature verified: $APK"
+          done
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          body: |
+            下厨房 Android 客户端 ${{ github.ref_name }}
+
+            - `app-release.apk`：手机/平板版，已签名（arm64-v8a / armeabi-v7a / x86_64）
+            - `tv-release.apk`：Android TV 版（Leanback 启动器，遥控器操作），已签名
+            - `*.aab`：Play 商店上传用（app / tv 各一）
+            - versionName `${{ env.VERSION_NAME }}`（versionCode ${{ env.VERSION_CODE }}）
+            - Rust 核心（UniFFI）已随包交叉编译三个 ABI
+          files: |
+            app/build/outputs/apk/release/app-release.apk
+            tv/build/outputs/apk/release/tv-release.apk
+            app/build/outputs/bundle/release/app-release.aab
+            tv/build/outputs/bundle/release/tv-release.aab
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

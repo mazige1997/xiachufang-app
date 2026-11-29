@@ -6,12 +6,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
@@ -25,11 +24,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import com.xcf.kitchen.core.CoreClient
 import com.xcf.kitchen.ui.detail.RecipeDetailScreen
 import com.xcf.kitchen.ui.feed.FeedScreen
 import com.xcf.kitchen.ui.multitouch.MultiTouchPlayground
 import com.xcf.kitchen.ui.search.SearchScreen
-import com.xcf.kitchen.ui.theme.KitchenTheme
+import com.xcf.kitchen.designsystem.theme.KitchenTheme
 
 class MainActivity : ComponentActivity() {
 
@@ -65,30 +65,13 @@ private fun columnsFor(widthSizeClass: WindowWidthSizeClass): Int = when (widthS
 private fun AppRoot(widthSizeClass: WindowWidthSizeClass) {
     val core = remember { CoreClient.obtain(LocalContext.current) }
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
-    var detailRecipeId by remember { mutableStateOf<String?>(null) }
+    var detailRecipeId by rememberSaveable { mutableStateOf<String?>(null) }
     var heroImage by remember { mutableStateOf<String?>(null) }
 
     BackHandler(enabled = detailRecipeId != null) { detailRecipeId = null }
 
-    Scaffold(
-        bottomBar = {
-            if (detailRecipeId == null) {
-                NavigationBar {
-                    TABS.forEachIndexed { index, item ->
-                        NavigationBarItem(
-                            selected = tabIndex == index,
-                            onClick = { tabIndex = index },
-                            icon = {
-                                Icon(painterResource(item.iconRes), contentDescription = item.label)
-                            },
-                            label = { Text(item.label) },
-                        )
-                    }
-                }
-            }
-        },
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+    val content: @Composable () -> Unit = {
+        Box(Modifier.fillMaxSize()) {
             when (TABS[tabIndex.coerceIn(0, TABS.lastIndex)].key) {
                 "home" -> FeedScreen(
                     core,
@@ -111,6 +94,32 @@ private fun AppRoot(widthSizeClass: WindowWidthSizeClass) {
                     onBack = { detailRecipeId = null },
                 )
             }
+        }
+    }
+
+    if (detailRecipeId == null) {
+        // NavigationSuiteScaffold：紧凑屏底部 NavigationBar → 中屏侧边 NavigationRail →
+        // 展开态 NavigationDrawer，M3 自适应导航一键完成
+        NavigationSuiteScaffold(
+            navigationSuiteItems = {
+                TABS.forEachIndexed { index, tab ->
+                    item(
+                        selected = tabIndex == index,
+                        onClick = { tabIndex = index },
+                        icon = {
+                            Icon(painterResource(tab.iconRes), contentDescription = tab.label)
+                        },
+                        label = { Text(tab.label) },
+                    )
+                }
+            },
+        ) {
+            content()
+        }
+    } else {
+        // 详情为整屏覆盖层，隐藏导航套件
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            content()
         }
     }
 }

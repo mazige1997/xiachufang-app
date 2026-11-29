@@ -1,7 +1,6 @@
-package com.xcf.kitchen
+package com.xcf.kitchen.core
 
 import android.content.Context
-import com.xcf.kitchen.core.XcfClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
