@@ -63,7 +63,10 @@ private fun columnsFor(widthSizeClass: WindowWidthSizeClass): Int = when (widthS
 
 @Composable
 private fun AppRoot(widthSizeClass: WindowWidthSizeClass) {
-    val core = remember { CoreClient.obtain(LocalContext.current) }
+    // LocalContext.current 是 composable 调用，不能放进 remember{} 的
+    // @DisallowComposableCalls lambda，须先取出再捕获。
+    val context = LocalContext.current
+    val core = remember { CoreClient.obtain(context) }
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     var detailRecipeId by rememberSaveable { mutableStateOf<String?>(null) }
     var heroImage by remember { mutableStateOf<String?>(null) }

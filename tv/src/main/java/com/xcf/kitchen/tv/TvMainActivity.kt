@@ -45,7 +45,9 @@ class TvMainActivity : ComponentActivity() {
 
 @Composable
 private fun TvRoot() {
-    val core = remember { CoreClient.obtain(LocalContext.current) }
+    // 同 MainActivity：LocalContext.current 须在 remember{} 之外读取
+    val context = LocalContext.current
+    val core = remember { CoreClient.obtain(context) }
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     var detailRecipeId by rememberSaveable { mutableStateOf<String?>(null) }
 
