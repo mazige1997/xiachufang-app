@@ -25,7 +25,8 @@ compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
 compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
 compose-material3 = { group = "androidx.compose.material3", name = "material3" }
-compose-material3-window-size-class = { group = "androidx.compose.material3", name = "material3-window-size-class" }
+# 别名不能含 Gradle 保留段 "class"（会撞 Object.getClass()），故用驼峰单段 windowSizeClass
+compose-material3-windowSizeClass = { group = "androidx.compose.material3", name = "material3-window-size-class" }
 compose-material3-adaptive-navigation-suite = { group = "androidx.compose.material3", name = "material3-adaptive-navigation-suite", version.ref = "adaptiveNavigationSuite" }
 compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
 
