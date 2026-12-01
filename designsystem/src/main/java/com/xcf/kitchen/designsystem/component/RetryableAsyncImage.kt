@@ -41,8 +41,10 @@ fun RetryableAsyncImage(
     var failed by remember(url) { mutableStateOf(false) }
 
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerLow)) {
-        val model = remember(url, attempt) {
-            ImageRequest.Builder(LocalContext.current)
+        // LocalContext.current 是 @Composable 调用，必须在组合期取值，再传进 remember
+        val context = LocalContext.current
+        val model = remember(url, attempt, context) {
+            ImageRequest.Builder(context)
                 .data(url?.takeIf { it.isNotBlank() })
                 .crossfade(true)
                 .build()
