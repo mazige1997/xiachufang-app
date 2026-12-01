@@ -21,7 +21,7 @@
 ```
 xiachufang-app/
 ├── core/                      # :core 数据层（Android Library）
-│   ├── build.gradle.kts       #   Rust 交叉编译 + UniFFI 绑定生成任务（buildRust）
+│   ├── build.gradle.kts       #   Rust 交叉编译 + UniFFI 绑定生成任务；JNA 用 @aar 打包 libjnidispatch.so
 │   ├── consumer-rules.pro     #   JNA/UniFFI keep 规则（随依赖传递给 :app/:tv）
 │   └── src/main/java/com/xcf/kitchen/core/
 │       ├── CoreClient.kt      #   UniFFI 绑定包装（pdid 持久化、IO 调度、Rust 日志初始化）

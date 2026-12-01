@@ -35,8 +35,11 @@ android {
 }
 
 dependencies {
-    // UniFFI 生成的 Kotlin 绑定通过 JNA 加载 libxcf_core.so
-    api(libs.jna)
+    // UniFFI 生成的 Kotlin 绑定通过 JNA 加载 libxcf_core.so。
+    // 必须用 AAR 变体：普通 jar 不含 libjnidispatch.so，Android 打包时不会把 jar 里的
+    // .so 放进 APK，启动会在 JNA 静态初始化时抛 UnsatisfiedLinkError。
+    // AAR 内含各 ABI 的 libjnidispatch.so，@aar 记法同时保证非传递解析。
+    api("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
     implementation(libs.kotlinx.coroutines.android)
 }
 
