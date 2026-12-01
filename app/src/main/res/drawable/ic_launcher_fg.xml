@@ -1,0 +1,46 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 图标前景层：蒸汽 + 汤碗（内容全部落在中心 66dp 安全区内） -->
+    <!-- 蒸汽：三缕圆头曲线 -->
+    <path
+        android:pathData="M41,46 C37,42.5 44,38.5 40.5,34"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M52,43.5 C48,39.5 55.5,35 51.5,30"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M63,46 C59,42.5 66,38.5 62.5,34"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round" />
+    <!-- 碗沿 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28.5,51.5h51a2.25,2.25 0 0 1 0,4.5h-51a2.25,2.25 0 0 1 0,-4.5z" />
+    <!-- 碗身 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,56 C30,67.5 40.5,75.5 54,75.5 C67.5,75.5 78,67.5 78,56 Z" />
+    <!-- 汤面波纹（深红，透出碗内汤色） -->
+    <path
+        android:pathData="M40,63 q3.5,-3.6 7,0 q3.5,3.6 7,0"
+        android:strokeColor="#C6301B"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M45,69 q3.5,-3.6 7,0 q3.5,3.6 7,0"
+        android:strokeColor="#C6301B"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round" />
+    <!-- 碗足 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M45,75.5h18l2.5,6.5a1.8,1.8 0 0 1 -1.8,1.8h-19.4a1.8,1.8 0 0 1 -1.8,-1.8z" />
+</vector>
