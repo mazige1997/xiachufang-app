@@ -338,11 +338,34 @@ impl XcfClient {
             },
             ingredients,
             steps,
+            video: video_from(recipe),
             stats_json: recipe
                 .get("stats")
                 .map(Value::to_string)
                 .unwrap_or_default(),
         })
+    }
+
+    /// 热门菜谱榜（getPopularRecipes，popular_v3：content.recipes[].{reason, recipe}）。
+    pub fn popular_recipes(&self) -> Result<Vec<PopularCell>, ApiError> {
+        let body = self.get_json("/v2/recipes/popular_v3.json", &Map::new())?;
+        let cells = body
+            .pointer("/content/recipes")
+            .and_then(Value::as_array)
+            .map(|arr| arr.iter().map(popular_cell_from).collect())
+            .unwrap_or_default();
+        Ok(cells)
+    }
+
+    /// 分类目录（getCategories，tree_plus：content[].{title, entries[].{name, picurl}}）。
+    pub fn category_groups(&self) -> Result<Vec<CategoryGroup>, ApiError> {
+        let body = self.get_json("/v2/categories/tree_plus.json", &Map::new())?;
+        let groups = body
+            .get("content")
+            .and_then(Value::as_array)
+            .map(|arr| arr.iter().map(category_group_from).collect())
+            .unwrap_or_default();
+        Ok(groups)
     }
 
     /// 菜谱下的作品列表（getDishesList —— 参数名是 camelCase 的 recipeId）。

@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -32,13 +33,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import com.xcf.kitchen.core.AppLog
 import com.xcf.kitchen.core.CoreClient
+import com.xcf.kitchen.designsystem.state.rememberCategoryController
 import com.xcf.kitchen.designsystem.state.rememberFeedController
+import com.xcf.kitchen.designsystem.state.rememberPopularController
 import com.xcf.kitchen.designsystem.state.rememberSearchController
 import com.xcf.kitchen.designsystem.theme.KitchenTheme
+import com.xcf.kitchen.ui.category.CategoryScreen
 import com.xcf.kitchen.ui.detail.RecipeDetailScreen
 import com.xcf.kitchen.ui.feed.FeedScreen
-import com.xcf.kitchen.ui.multitouch.MultiTouchPlayground
+import com.xcf.kitchen.ui.popular.PopularScreen
 import com.xcf.kitchen.ui.search.SearchScreen
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -62,8 +67,9 @@ private data class TabItem(val key: String, val label: String, val iconRes: Int)
 
 private val TABS = listOf(
     TabItem("home", "首页", R.drawable.ic_home),
+    TabItem("hot", "热门榜", R.drawable.ic_hot),
+    TabItem("category", "分类", R.drawable.ic_category),
     TabItem("search", "搜索", R.drawable.ic_search),
-    TabItem("touch", "多点触摸", R.drawable.ic_touch),
 )
 
 /** 竖屏手机 2 列 → 平板/展开宽度 3-4 列（自适应屏幕尺寸的核心策略）。 */
@@ -86,13 +92,15 @@ private fun Modifier.consumeTouches(): Modifier = pointerInput(Unit) {
 @Composable
 private fun AppRoot(widthSizeClass: WindowWidthSizeClass) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val core = remember { CoreClient.obtain(context) }
-    // 控制器提升到根：切 Tab / 开关详情不再重新请求首页与搜索
+    // 控制器提升到根：切 Tab / 开关详情不再重新请求，列表与搜索状态不丢
     val feedController = rememberFeedController(core)
+    val popularController = rememberPopularController(core)
+    val categoryController = rememberCategoryController(core)
     val searchController = rememberSearchController(core)
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     var detailRecipeId by rememberSaveable { mutableStateOf<String?>(null) }
-    var heroImage by rememberSaveable { mutableStateOf<String?>(null) }
 
     BackHandler(enabled = detailRecipeId != null) {
         AppLog.d("Nav") { "back: close detail" }
@@ -105,9 +113,13 @@ private fun AppRoot(widthSizeClass: WindowWidthSizeClass) {
     LaunchedEffect(detailRecipeId) {
         AppLog.d("Nav") { "detail=${detailRecipeId ?: "closed"}" }
     }
-    // 首页首图交给多点触摸页做示例（仅在拿到非空值时上抛，不清空父级）
-    LaunchedEffect(feedController.heroImage) {
-        feedController.heroImage?.let { heroImage = it }
+
+    /** 分类页点击 → 预填搜索词、发起搜索并切到搜索页。 */
+    fun searchFromCategory(keyword: String) {
+        AppLog.i("Nav") { "category → search: ${keyword.length} chars" }
+        searchController.query = keyword
+        tabIndex = TABS.indexOfFirst { it.key == "search" }.coerceAtLeast(0)
+        scope.launch { searchController.search() }
     }
 
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
@@ -132,12 +144,20 @@ private fun AppRoot(widthSizeClass: WindowWidthSizeClass) {
                         columns = columnsFor(widthSizeClass),
                         onOpenRecipe = { detailRecipeId = it },
                     )
-                    "search" -> SearchScreen(
+                    "hot" -> PopularScreen(
+                        controller = popularController,
+                        columns = columnsFor(widthSizeClass),
+                        onOpenRecipe = { detailRecipeId = it },
+                    )
+                    "category" -> CategoryScreen(
+                        controller = categoryController,
+                        onSelectCategory = ::searchFromCategory,
+                    )
+                    else -> SearchScreen(
                         controller = searchController,
                         columns = columnsFor(widthSizeClass),
                         onOpenRecipe = { detailRecipeId = it },
                     )
-                    else -> MultiTouchPlayground(sampleImageUrl = heroImage)
                 }
                 // 详情作为覆盖层保留底层页面组合，关闭时列表与滚动位置不丢失
                 detailRecipeId?.let { id ->

@@ -106,6 +106,9 @@ dependencies {
 
     implementation(libs.coil.compose)
     implementation(libs.kotlinx.coroutines.android)
+    // 详情页 @OptIn(UnstableApi) 需要 media3 注解在编译类路径上（播放器本体在 :designsystem）
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.ui)
 
     debugImplementation(libs.compose.ui.tooling)
 }

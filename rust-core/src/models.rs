@@ -67,7 +67,41 @@ pub struct RecipeDetail {
     pub author: Author,
     pub ingredients: Vec<Ingredient>,
     pub steps: Vec<Step>,
+    /// 短视频菜谱的演示视频（cover_micro_video，签名 mp4 直链）；非视频菜谱为 None。
+    pub video: Option<VideoInfo>,
     pub stats_json: String,
+}
+
+/// 短视频菜谱的视频信息。`url` 是带签名的临时直链，每次打开详情重新拉取即为最新。
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct VideoInfo {
+    pub url: String,
+    pub cover: String,
+    pub width: u32,
+    pub height: u32,
+    pub duration_secs: u32,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct PopularCell {
+    pub recipe_id: String,
+    pub name: String,
+    pub image: String,
+    pub author_name: String,
+    /// 上榜理由（如「3.2 万人做过」）。
+    pub reason: String,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct CategoryEntry {
+    pub name: String,
+    pub image: String,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct CategoryGroup {
+    pub title: String,
+    pub entries: Vec<CategoryEntry>,
 }
 
 #[derive(Clone, Debug, uniffi::Record)]
@@ -156,6 +190,67 @@ pub fn url_from(v: &Value) -> String {
             String::new()
         }
         _ => String::new(),
+    }
+}
+
+/// 从菜谱对象提取短视频信息（cover_micro_video）。url 为空（非视频菜谱）返回 None。
+pub fn video_from(recipe: &Value) -> Option<VideoInfo> {
+    let v = recipe.get("cover_micro_video")?;
+    let url = str_at(v, &["url"]);
+    if url.is_empty() {
+        return None;
+    }
+    let num = |key: &str| -> u32 {
+        v.get(key)
+            .and_then(Value::as_f64)
+            .map(|f| f.round() as u32)
+            .unwrap_or(0)
+    };
+    Some(VideoInfo {
+        url,
+        cover: url_from(v.get("cover").unwrap_or(&Value::Null)),
+        width: num("width"),
+        height: num("height"),
+        duration_secs: num("duration"),
+    })
+}
+
+/// 热门榜单条目（popular_v3：content.recipes[].{reason, recipe}）。
+pub fn popular_cell_from(v: &Value) -> PopularCell {
+    let recipe = v.get("recipe").unwrap_or(&Value::Null);
+    PopularCell {
+        recipe_id: first_str(recipe, &["id"]),
+        name: first_str(recipe, &["name"]),
+        image: url_from(recipe.get("image").unwrap_or(&Value::Null)),
+        author_name: str_at(recipe, &["author", "name"]),
+        reason: first_str(v, &["reason", "sub_reason"]),
+    }
+}
+
+/// 分类组（tree_plus：content[].{title, entries[].{name, picurl}}）。
+pub fn category_group_from(v: &Value) -> CategoryGroup {
+    let entries = v
+        .get("entries")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .map(|e| CategoryEntry {
+                    name: first_str(e, &["name", "title"]),
+                    image: {
+                        let pic = str_at(e, &["picurl"]);
+                        if pic.is_empty() {
+                            url_from(e.get("image").unwrap_or(&Value::Null))
+                        } else {
+                            pic
+                        }
+                    },
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    CategoryGroup {
+        title: first_str(v, &["title", "name"]),
+        entries,
     }
 }
 
@@ -279,5 +374,58 @@ mod tests {
         let (next2, has_next2) = cursor_info(&json!({}));
         assert_eq!(next2, "");
         assert!(!has_next2);
+    }
+
+    #[test]
+    fn video_from_signed_url_and_none_without_url() {
+        let full = json!({
+            "cover_micro_video": {
+                "url": "https://v3.chuimg.com/a.mp4?t=x&sign=y",
+                "cover": {"url_pattern": "https://i2.chuimg.com/c.jpg?imageView2/1/w/{width}/h/{height}/format/{format}"},
+                "width": 720.0,
+                "height": 1280,
+                "duration": 36.6
+            }
+        });
+        let v = video_from(&full).expect("video info expected");
+        assert!(v.url.starts_with("https://v3.chuimg.com/a.mp4?t="));
+        assert!(v.cover.contains("/w/800/"), "cover={}", v.cover);
+        assert_eq!(v.width, 720);
+        assert_eq!(v.height, 1280);
+        assert_eq!(v.duration_secs, 37);
+        assert!(video_from(&json!({"cover_micro_video": {"url": ""}})).is_none());
+        assert!(video_from(&json!({})).is_none());
+    }
+
+    #[test]
+    fn popular_cell_from_reason_and_recipe() {
+        let cell = popular_cell_from(&json!({
+            "reason": "3.2 万人做过",
+            "recipe": {
+                "id": "107084457",
+                "name": "香菜炒牛肉",
+                "image": {"url_pattern": "https://i2.chuimg.com/x.jpg?imageView2/1/w/{width}/h/{height}"},
+                "author": {"name": "菠萝精呀"}
+            }
+        }));
+        assert_eq!(cell.recipe_id, "107084457");
+        assert_eq!(cell.reason, "3.2 万人做过");
+        assert_eq!(cell.author_name, "菠萝精呀");
+        assert!(cell.image.contains("/w/800/"));
+    }
+
+    #[test]
+    fn category_group_from_title_and_picurl() {
+        let g = category_group_from(&json!({
+            "title": "热门分类",
+            "entries": [
+                {"name": "家常菜", "picurl": "https://i2.chuimg.com/a.jpg", "type": "search"},
+                {"name": "烘焙"}
+            ]
+        }));
+        assert_eq!(g.title, "热门分类");
+        assert_eq!(g.entries.len(), 2);
+        assert_eq!(g.entries[0].name, "家常菜");
+        assert_eq!(g.entries[0].image, "https://i2.chuimg.com/a.jpg");
     }
 }

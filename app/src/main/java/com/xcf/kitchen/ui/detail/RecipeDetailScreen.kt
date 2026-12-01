@@ -37,17 +37,20 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.WindowInsets
-import coil.compose.AsyncImage
 import com.xcf.kitchen.R
 import com.xcf.kitchen.core.Author
 import com.xcf.kitchen.core.Ingredient
 import com.xcf.kitchen.core.RecipeDetail
 import com.xcf.kitchen.core.Step
+import com.xcf.kitchen.core.VideoInfo
 import com.xcf.kitchen.core.XcfClient
 import com.xcf.kitchen.designsystem.component.ErrorPane
 import com.xcf.kitchen.designsystem.component.KitchenTopAppBar
+import com.xcf.kitchen.designsystem.component.RecipeVideoPlayer
+import com.xcf.kitchen.designsystem.component.RetryableAsyncImage
 import com.xcf.kitchen.designsystem.state.rememberRecipeDetailController
 import com.xcf.kitchen.ui.multitouch.ZoomableImage
+import androidx.media3.common.util.UnstableApi
 
 @Composable
 fun RecipeDetailScreen(
@@ -113,6 +116,9 @@ private fun DetailOnePane(d: RecipeDetail, modifier: Modifier = Modifier) {
                 AuthorRow(d.author)
             }
         }
+        d.video?.let { video ->
+            item(key = "video") { VideoCard(video) }
+        }
         if (d.ingredients.isNotEmpty()) {
             item(key = "ingredients") {
                 Column(Modifier.padding(horizontal = 16.dp)) {
@@ -146,7 +152,11 @@ private fun DetailOnePane(d: RecipeDetail, modifier: Modifier = Modifier) {
         if (d.steps.isEmpty()) {
             item(key = "steps-empty") {
                 Text(
-                    d.desc.ifBlank { "该菜谱暂无分步做法（可能是短视频菜谱）" },
+                    when {
+                        d.video != null -> "该菜谱为短视频菜谱，做法见上方视频"
+                        d.desc.isNotBlank() -> d.desc
+                        else -> "该菜谱暂无分步做法"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -179,6 +189,9 @@ private fun DetailTwoPane(d: RecipeDetail, modifier: Modifier = Modifier) {
             }
         }
         LazyColumn(Modifier.weight(0.58f).fillMaxHeight()) {
+            d.video?.let { video ->
+                item(key = "video-two-pane") { VideoCard(video) }
+            }
             if (d.ingredients.isNotEmpty()) {
                 item(key = "ingredients") {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -213,7 +226,11 @@ private fun DetailTwoPane(d: RecipeDetail, modifier: Modifier = Modifier) {
             if (d.steps.isEmpty()) {
                 item(key = "steps-empty-two-pane") {
                     Text(
-                        d.desc.ifBlank { "该菜谱暂无分步做法（可能是短视频菜谱）" },
+                        when {
+                            d.video != null -> "该菜谱为短视频菜谱，做法见上方视频"
+                            d.desc.isNotBlank() -> d.desc
+                            else -> "该菜谱暂无分步做法"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -230,17 +247,38 @@ private fun SectionTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium)
 }
 
+/** 短视频菜谱的演示视频卡片（时长以分秒展示；签名直链由详情接口现取现用）。 */
+@OptIn(UnstableApi::class)
+@Composable
+private fun VideoCard(video: VideoInfo, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        SectionTitle(
+            if (video.durationSecs > 0) {
+                "视频做法（约 ${video.durationSecs / 60} 分 ${video.durationSecs % 60} 秒）"
+            } else {
+                "视频做法"
+            }
+        )
+        Spacer(Modifier.height(8.dp))
+        RecipeVideoPlayer(
+            url = video.url,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(420.dp)
+                .clip(RoundedCornerShape(16.dp)),
+        )
+    }
+}
+
 @Composable
 private fun AuthorRow(author: Author) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        AsyncImage(
-            model = author.photo.ifBlank { null },
+        RetryableAsyncImage(
+            url = author.photo.ifBlank { null },
             contentDescription = author.name,
             modifier = Modifier
                 .size(40.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-            contentScale = ContentScale.Crop,
+                .clip(CircleShape),
         )
         Spacer(Modifier.width(10.dp))
         Column {
@@ -303,14 +341,13 @@ private fun StepRow(no: Int, step: Step) {
             }
             if (step.image.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
-                AsyncImage(
-                    model = step.image,
+                RetryableAsyncImage(
+                    url = step.image,
                     contentDescription = "第 $no 步配图",
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(180.dp)
                         .clip(RoundedCornerShape(16.dp)),
-                    contentScale = ContentScale.Crop,
                 )
             }
         }

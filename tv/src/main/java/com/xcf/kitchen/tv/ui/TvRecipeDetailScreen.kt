@@ -30,21 +30,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface as TvSurface
-import coil.compose.AsyncImage
 import com.xcf.kitchen.core.Author
 import com.xcf.kitchen.core.Ingredient
 import com.xcf.kitchen.core.RecipeDetail
 import com.xcf.kitchen.core.Step
+import com.xcf.kitchen.core.VideoInfo
 import com.xcf.kitchen.core.XcfClient
 import com.xcf.kitchen.designsystem.component.ErrorPane
+import com.xcf.kitchen.designsystem.component.RecipeVideoPlayer
+import com.xcf.kitchen.designsystem.component.RetryableAsyncImage
 import com.xcf.kitchen.designsystem.state.rememberRecipeDetailController
 import com.xcf.kitchen.tv.R
+import androidx.media3.common.util.UnstableApi
 
 /**
  * TV 菜谱详情：左侧大图/菜名/作者，右侧用料 + 图文步骤，遥控上下滚动，返回键关闭。
@@ -116,15 +118,13 @@ private fun DetailHero(d: RecipeDetail, modifier: Modifier = Modifier) {
             .verticalScroll(rememberScrollState())
             .padding(start = 48.dp, end = 16.dp),
     ) {
-        AsyncImage(
-            model = d.image.ifBlank { null },
+        RetryableAsyncImage(
+            url = d.image.ifBlank { null },
             contentDescription = d.name,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.85f)
-                .clip(RoundedCornerShape(20.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer),
-            contentScale = ContentScale.Crop,
+                .clip(RoundedCornerShape(20.dp)),
         )
         Text(
             d.name,
@@ -140,6 +140,9 @@ private fun DetailHero(d: RecipeDetail, modifier: Modifier = Modifier) {
 @Composable
 private fun DetailBody(d: RecipeDetail, modifier: Modifier = Modifier) {
     LazyColumn(modifier.fillMaxHeight(), contentPadding = PaddingValues(vertical = 8.dp)) {
+        d.video?.let { video ->
+            item(key = "video") { TvVideoCard(video) }
+        }
         if (d.ingredients.isNotEmpty()) {
             item(key = "ingredients") {
                 Column(Modifier.padding(horizontal = 16.dp)) {
@@ -177,7 +180,11 @@ private fun DetailBody(d: RecipeDetail, modifier: Modifier = Modifier) {
         if (d.steps.isEmpty()) {
             item(key = "steps-empty") {
                 Text(
-                    d.desc.ifBlank { "该菜谱暂无分步做法（可能是短视频菜谱）" },
+                    when {
+                        d.video != null -> "该菜谱为短视频菜谱，做法见上方视频"
+                        d.desc.isNotBlank() -> d.desc
+                        else -> "该菜谱暂无分步做法"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -191,14 +198,12 @@ private fun DetailBody(d: RecipeDetail, modifier: Modifier = Modifier) {
 @Composable
 private fun TvAuthorRow(author: Author) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        AsyncImage(
-            model = author.photo.ifBlank { null },
+        RetryableAsyncImage(
+            url = author.photo.ifBlank { null },
             contentDescription = author.name,
             modifier = Modifier
                 .size(48.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-            contentScale = ContentScale.Crop,
+                .clip(CircleShape),
         )
         Spacer(Modifier.width(12.dp))
         Column {
@@ -261,16 +266,39 @@ private fun StepRow(no: Int, step: Step) {
             }
             if (step.image.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))
-                AsyncImage(
-                    model = step.image,
+                RetryableAsyncImage(
+                    url = step.image,
                     contentDescription = "第 $no 步配图",
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(220.dp)
                         .clip(RoundedCornerShape(16.dp)),
-                    contentScale = ContentScale.Crop,
                 )
             }
         }
+    }
+}
+
+/** TV 端短视频卡片（与手机端 VideoCard 逻辑一致，按 TV 布局参数排版）。 */
+@OptIn(UnstableApi::class)
+@Composable
+private fun TvVideoCard(video: VideoInfo, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(
+            if (video.durationSecs > 0) {
+                "视频做法（约 ${video.durationSecs / 60} 分 ${video.durationSecs % 60} 秒）"
+            } else {
+                "视频做法"
+            },
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Spacer(Modifier.height(10.dp))
+        RecipeVideoPlayer(
+            url = video.url,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(360.dp)
+                .clip(RoundedCornerShape(16.dp)),
+        )
     }
 }

@@ -45,4 +45,7 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
     implementation(libs.coil.compose)
+    // 短视频菜谱的播放器（RecipeVideoPlayer），:app 与 :tv 复用
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.ui)
 }

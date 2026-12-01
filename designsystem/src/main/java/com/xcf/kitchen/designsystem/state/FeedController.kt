@@ -15,7 +15,6 @@ import com.xcf.kitchen.core.XcfClient
 /**
  * 首页推荐流的状态控制器（手机与 TV 共用）：
  * - cursor 分页、触底续载、失败保留已加载内容
- * - reset 加载成功后记下首图，供多点触摸页做示例图
  */
 class FeedController(private val core: XcfClient) {
 
@@ -26,8 +25,6 @@ class FeedController(private val core: XcfClient) {
     var loading by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
-        private set
-    var heroImage by mutableStateOf<String?>(null)
         private set
 
     private var cursor = ""
@@ -45,7 +42,6 @@ class FeedController(private val core: XcfClient) {
             cursor = page.nextCursor
             hasMore = page.hasNext
             error = null
-            if (reset && page.cells.isNotEmpty()) heroImage = page.cells[0].image
             AppLog.i("Feed") {
                 "load ok: +${page.cells.size}, total=${merged.size}, hasMore=$hasMore, " +
                     "${SystemClock.elapsedRealtime() - started}ms"

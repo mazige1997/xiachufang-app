@@ -23,6 +23,8 @@ class SearchController(private val core: XcfClient) {
         private set
     var keywords by mutableStateOf<List<String>>(emptyList())
         private set
+    var keywordsError by mutableStateOf<String?>(null)
+        private set
     var searched by mutableStateOf(false)
         private set
     var loading by mutableStateOf(false)
@@ -72,12 +74,14 @@ class SearchController(private val core: XcfClient) {
         try {
             val words = CoreClient.onIo { core.popularKeywords() }
             keywords = words
+            keywordsError = null
             AppLog.i("Search") {
                 "keywords: ${words.size}, ${SystemClock.elapsedRealtime() - started}ms"
             }
         } catch (e: Exception) {
-            // 热词加载失败不影响搜索
-            AppLog.w("Search", e) { "keywords failed: ${CoreClient.errorText(e)}" }
+            // 热词加载失败不影响搜索；保留错误供页面提供重试入口
+            keywordsError = CoreClient.errorText(e)
+            AppLog.w("Search", e) { "keywords failed: $keywordsError" }
         }
     }
 }

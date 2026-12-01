@@ -2,6 +2,7 @@ package com.xcf.kitchen.ui.multitouch
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -17,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,8 +58,11 @@ fun ZoomableImage(
     contentScale: ContentScale = ContentScale.Crop,
 ) {
     val context = LocalContext.current
-    // ImageRequest 只在 url 变化时重建：重组时不再重复分配请求对象
-    val imageRequest = remember(url, context) {
+    // 图片加载失败可点击重试：attempt 只在重试/url 变化时变化，重组不会重复发请求
+    var attempt by remember(url) { mutableIntStateOf(0) }
+    var loadFailed by remember(url) { mutableStateOf(false) }
+    // ImageRequest 只在 url 或重试序号变化时重建：重组时不再重复分配请求对象
+    val imageRequest = remember(url, attempt, context) {
         ImageRequest.Builder(context).data(url).crossfade(true).build()
     }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
@@ -144,7 +149,28 @@ fun ZoomableImage(
                         rotationZ = rotation
                     },
                 contentScale = contentScale,
+                onError = { loadFailed = true },
+                onSuccess = { loadFailed = false },
             )
+            if (loadFailed) {
+                Column(
+                    Modifier
+                        .align(Alignment.Center)
+                        .clickable { attempt++ },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        "图片加载失败",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "点击重试",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
         }
         if (scale > 1.05f) {
             Text(

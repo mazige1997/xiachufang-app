@@ -9,16 +9,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 
 /**
  * 共享菜谱卡片（手机 / 平板的 feed 与搜索结果网格）：
- * 16:10 配图 + 两行标题 + 作者行；TV 端使用 :tv 内的焦点卡（tv-material Surface）。
+ * 16:10 配图（失败可点击重试）+ 两行标题 + 作者行；TV 端使用 :tv 内的焦点卡（tv-material Surface）。
  */
 @Composable
 fun RecipeCard(
@@ -32,14 +28,10 @@ fun RecipeCard(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
     ) {
-        AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(image.ifBlank { null })
-                .crossfade(true)
-                .build(),
+        RetryableAsyncImage(
+            url = image.ifBlank { null },
             contentDescription = title,
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f),
-            contentScale = ContentScale.Crop,
         )
         Column(Modifier.padding(12.dp)) {
             Text(

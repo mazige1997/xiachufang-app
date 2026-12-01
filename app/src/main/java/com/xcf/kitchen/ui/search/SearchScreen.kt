@@ -97,6 +97,23 @@ fun SearchScreen(
                 }
             }
 
+            if (!controller.searched && controller.keywords.isEmpty() && controller.keywordsError != null) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "热门词加载失败",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = { scope.launch { controller.loadKeywords() } }) {
+                        Text("重试")
+                    }
+                }
+            }
+
             when {
                 controller.loading -> {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
