@@ -85,12 +85,15 @@ xiachufang-app/
   Kotlin 侧 tag 包括 `XcfKitchen-Core/Feed/Search/Detail/Nav/TvNav/Crash`；
   Rust 侧 tag 为 `XcfKitchen-Rust`（记录接口路径、参数个数、耗时与失败原因，
   **不输出 sk / 完整 query / 设备号**）。
-- **应用内面板**：「多点触摸」页 → `诊断日志` 可查看最近 120 条记录，支持刷新/清空，
-  无需连接 adb 也能现场排查。
-- **级别策略**：debuggable 构建输出全级别；release 仅保留 WARN/ERROR，
-  且消息使用 lambda 惰性构造，关闭级别时无字符串拼接开销。
-- **崩溃捕获**：安装全局 UncaughtExceptionHandler，崩溃前把线程与堆栈写入日志，
-  再交回系统默认处理器，不吞异常。
+- **默认落盘（全构建）**：从 `Application.onCreate` 起，每条日志同步写入
+  `Android/data/<包名>/files/logs/xcf-kitchen.log`（1 MB 轮转）；闪退时额外写
+  `xcf-kitchen-crash.log`，含完整堆栈。debug/release 均默认全量开启，方便离线分析。
+- **一键导出**：「多点触摸」页 → `诊断日志` → `导出日志`，把完整日志写到
+  `下载/XcfKitchen/xcf-kitchen-<时间>.log`（Android 10+ 用 MediaStore，无需权限；
+  低版本需写外部存储权限）。面板可查看最近 200 条，支持刷新/清空。
+- **崩溃捕获**：在 Application 阶段安装全局 UncaughtExceptionHandler，崩溃前同步落盘
+  线程与完整堆栈，再交回系统默认处理器，不吞异常。即使「一打开就闪退」也有文件可查。
+- **隐私**：不记录 sk、完整 pdid 或完整 query。
 
 ## 构建
 
@@ -159,7 +162,8 @@ git tag v1.0.0 && git push origin v1.0.0
 ```
 
 Actions 自动执行：测试 → 签名构建 release（app + tv 各自 APK + AAB；versionName = tag 去掉
-`v` 前缀，versionCode = 提交数）→ `apksigner verify` 验签 → 创建 GitHub Release 并上传安装包。
+`v` 前缀，versionCode = 提交数）→ `apksigner verify` 验签 → 用成熟 Action
+`softprops/action-gh-release@v2` 创建 Release 并上传安装包（自动释放说明）。
 CI 不再依赖任何 GitHub Secrets；发布前 `apksigner verify --print-certs` 强制核对证书。
 
 ### 2) 证书指纹（验签用）

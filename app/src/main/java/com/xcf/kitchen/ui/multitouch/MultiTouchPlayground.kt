@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.xcf.kitchen.core.AppLog
@@ -200,7 +201,9 @@ private fun DrawBoard(resetKey: Int, modifier: Modifier = Modifier) {
 
 @Composable
 private fun DebugLogPanel(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
     var refresh by remember { mutableIntStateOf(0) }
+    var exportResult by remember { mutableStateOf<String?>(null) }
     val lines = remember(refresh) { AppLog.snapshot() }
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -219,6 +222,24 @@ private fun DebugLogPanel(modifier: Modifier = Modifier) {
                     refresh++
                 }) { Text("清空") }
                 TextButton(onClick = { refresh++ }) { Text("刷新") }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    AppLog.logFilePath(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { exportResult = AppLog.exportLogs(context) }) {
+                    Text("导出日志")
+                }
+            }
+            if (exportResult != null) {
+                Text(
+                    exportResult!!,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
             SelectionContainer(
                 Modifier
