@@ -23,18 +23,18 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.xcf.kitchen.R
 import com.xcf.kitchen.designsystem.component.CardGridSkeleton
 import com.xcf.kitchen.designsystem.component.EmptyPane
 import com.xcf.kitchen.designsystem.component.ErrorPane
+import com.xcf.kitchen.designsystem.component.RecipeCard
 import com.xcf.kitchen.designsystem.state.SearchController
 import kotlinx.coroutines.launch
 
@@ -59,12 +59,12 @@ fun SearchScreen(
                     Text("想吃什么？搜一下", color = MaterialTheme.colorScheme.outline)
                 },
                 leadingIcon = {
-                    Icon(Icons.Filled.Search, contentDescription = null)
+                    Icon(painterResource(R.drawable.ic_search), contentDescription = null)
                 },
                 trailingIcon = {
                     if (controller.query.isNotEmpty()) {
                         IconButton(onClick = { controller.query = "" }) {
-                            Icon(Icons.Filled.Close, contentDescription = "清空")
+                            Icon(painterResource(R.drawable.ic_close), contentDescription = "清空")
                         }
                     }
                 },
@@ -132,7 +132,7 @@ fun SearchScreen(
                 controller.searched && controller.results.isEmpty() -> {
                     Column(Modifier.weight(1f).fillMaxWidth()) {
                         EmptyPane(
-                            icon = Icons.Filled.Search,
+                            icon = painterResource(R.drawable.ic_search),
                             title = "没有找到相关菜谱",
                             hint = "换个关键词试试，比如「可乐鸡翅」「番茄炒蛋」",
                         )
