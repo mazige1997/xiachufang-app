@@ -188,6 +188,8 @@ keytool -list -v -keystore keystore/xcf-release.jks -storetype PKCS12 \
 - **Rust 核心**：解析全程借用（响应子树零深拷贝）、信封强校验、登录态失效统一映射
   （463/1178）、超时可配（`new_with_timeouts`，越界自动收敛）、协议细节有单测钉住
   （query 序列化/公共参数/信封/错误映射/游标解析）
+- **图片兼容**：服务端图片对象现只给 `url_pattern` 模板，解析时替换 `{width}/{height}/{format}`
+  为 800×600/webp，并回退到 `photo*`/`ident`；步骤图同时兼容对象与顶层 `url`
 - **Compose UI**：列表 key 唯一稳定（分页结果按 recipeId/url 去重，防重复 key 崩溃）、
   分页失败保留已加载内容并提供重试（首屏与加载更多两条链路）、ZoomableImage 手势分级
   （scale==1 放行列表滚动 / 放大后拦截平移）且平移有边界、涂鸦画板轨迹数与点数封顶

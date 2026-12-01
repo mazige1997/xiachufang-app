@@ -143,6 +143,16 @@ private fun DetailOnePane(d: RecipeDetail, modifier: Modifier = Modifier) {
             }
         }
         itemsIndexed(d.steps) { index, step -> StepRow(index + 1, step) }
+        if (d.steps.isEmpty()) {
+            item(key = "steps-empty") {
+                Text(
+                    d.desc.ifBlank { "该菜谱暂无分步做法（可能是短视频菜谱）" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+        }
         item(key = "bottom-space") { Spacer(Modifier.height(24.dp)) }
     }
 }
@@ -200,6 +210,16 @@ private fun DetailTwoPane(d: RecipeDetail, modifier: Modifier = Modifier) {
                 }
             }
             itemsIndexed(d.steps) { index, step -> StepRow(index + 1, step) }
+            if (d.steps.isEmpty()) {
+                item(key = "steps-empty-two-pane") {
+                    Text(
+                        d.desc.ifBlank { "该菜谱暂无分步做法（可能是短视频菜谱）" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
+            }
             item(key = "bottom-space") { Spacer(Modifier.height(24.dp)) }
         }
     }

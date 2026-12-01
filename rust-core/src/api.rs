@@ -303,15 +303,34 @@ impl XcfClient {
                 arr.iter()
                     .map(|item| Step {
                         text: first_str(item, &["text", "step", "desc"]),
-                        image: url_from(item.get("image").unwrap_or(&Value::Null)),
+                        image: {
+                            let from_obj = url_from(item.get("image").unwrap_or(&Value::Null));
+                            if from_obj.is_empty() {
+                                first_str(item, &["url", "photo800", "photo640"])
+                            } else {
+                                from_obj
+                            }
+                        },
                     })
                     .collect()
             })
             .unwrap_or_default();
+        let image = {
+            let from_obj = url_from(recipe.get("image").unwrap_or(&Value::Null));
+            if from_obj.is_empty() {
+                first_str(
+                    recipe,
+                    &["photo", "photo640", "photo526", "photo280", "thumb"],
+                )
+            } else {
+                from_obj
+            }
+        };
         Ok(RecipeDetail {
             id: first_str(recipe, &["id"]),
             name: first_str(recipe, &["name"]),
-            image: url_from(recipe.get("image").unwrap_or(&Value::Null)),
+            image,
+            desc: first_str(recipe, &["desc", "summary", "summary_desc"]),
             author: Author {
                 id: first_str(author_v, &["id"]),
                 name: first_str(author_v, &["name"]),

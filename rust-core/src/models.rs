@@ -63,6 +63,7 @@ pub struct RecipeDetail {
     pub id: String,
     pub name: String,
     pub image: String,
+    pub desc: String,
     pub author: Author,
     pub ingredients: Vec<Ingredient>,
     pub steps: Vec<Step>,
@@ -108,23 +109,52 @@ pub fn first_str(v: &Value, keys: &[&str]) -> String {
     String::new()
 }
 
-/// 图片/头像字段宽容解析：字符串直接用；对象则依次尝试常见 URL 键。
+/// 图片/头像字段宽容解析：字符串直接用；对象依次尝试直链键、新版 `url_pattern`
+/// 模板（替换尺寸/格式占位符）、最后用 `ident` 拼 CDN 地址。
+///
+/// 2026 年起下厨房首页/详情的图片对象只给 `url_pattern`，旧版按 `url` 取会得到空串，
+/// 导致 Coil 收到 null 并显示「暂无图片」。
 pub fn url_from(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
-        Value::Object(_) => first_str(
-            v,
-            &[
-                "url",
-                "main_url",
-                "http_url",
-                "original_url",
-                "middle_url",
-                "photo",
-                "photo160",
-                "photo60",
-            ],
-        ),
+        Value::Object(_) => {
+            let direct = first_str(
+                v,
+                &[
+                    "url",
+                    "main_url",
+                    "http_url",
+                    "original_url",
+                    "middle_url",
+                    "photo",
+                    "photo800",
+                    "photo640",
+                    "photo526",
+                    "photo280",
+                    "photo160",
+                    "photo140",
+                    "photo90",
+                    "photo80",
+                    "photo60",
+                    "thumb",
+                ],
+            );
+            if !direct.is_empty() {
+                return direct;
+            }
+            let pattern = str_at(v, &["url_pattern"]);
+            if !pattern.is_empty() {
+                return pattern
+                    .replace("{width}", "800")
+                    .replace("{height}", "600")
+                    .replace("{format}", "webp");
+            }
+            let ident = str_at(v, &["ident"]);
+            if !ident.is_empty() {
+                return format!("https://i2.chuimg.com/{ident}");
+            }
+            String::new()
+        }
         _ => String::new(),
     }
 }
@@ -223,6 +253,22 @@ mod tests {
             "http://a/2.jpg"
         );
         assert_eq!(url_from(&json!(123)), "");
+    }
+
+    #[test]
+    fn url_from_new_pattern_and_ident() {
+        let obj = json!({
+            "ident": "abc.jpg",
+            "url_pattern": "https://i2.chuimg.com/abc.jpg?imageView2/1/w/{width}/h/{height}/q/75/format/{format}"
+        });
+        assert_eq!(
+            url_from(&obj),
+            "https://i2.chuimg.com/abc.jpg?imageView2/1/w/800/h/600/q/75/format/webp"
+        );
+        assert_eq!(
+            url_from(&json!({"ident": "only.jpg"})),
+            "https://i2.chuimg.com/only.jpg"
+        );
     }
 
     #[test]

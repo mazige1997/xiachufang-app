@@ -45,6 +45,10 @@ android {
         versionName = (findProperty("appVersionName") as String?) ?: "1.0.0"
     }
 
+    lint {
+        disable += "NullSafeMutableLiveData"
+    }
+
     signingConfigs {
         create("release") {
             storeFile = signingKeystore

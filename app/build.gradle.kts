@@ -46,6 +46,11 @@ android {
         versionName = (findProperty("appVersionName") as String?) ?: "1.0.0"
     }
 
+    lint {
+        // AGP 8.7 lint 与 Kotlin 2.1 UAST 不兼容：该 detector 会抛 IncompatibleClassChangeError
+        disable += "NullSafeMutableLiveData"
+    }
+
     signingConfigs {
         create("release") {
             storeFile = signingKeystore
