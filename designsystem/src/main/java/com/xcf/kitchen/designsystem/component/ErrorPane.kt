@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.xcf.kitchen.designsystem.R
 
 /** 加载失败占位（首页 / 搜索 / 详情共用）：图标 + 简短标题，message 截断防止占满屏幕。 */
 @Composable
