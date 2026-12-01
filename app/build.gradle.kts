@@ -10,11 +10,28 @@ plugins {
 //   JNA/UniFFI keep 规则由 :core 的 consumer-rules.pro 传递，见 core/consumer-rules.pro。
 // ---------------------------------------------------------------------------
 
-// 发布签名：CI 中经环境变量注入（secrets 解码出的 keystore 文件）。
-// 本地无这些环境变量时 release 构建不签名（仅 CI 发布签名包）。
-val signingKeystorePath: String? = System.getenv("ANDROID_SIGNING_KEYSTORE")
-val signingReady: Boolean =
-    !signingKeystorePath.isNullOrBlank() && rootProject.file(signingKeystorePath).exists()
+// 公开签名：keystore 与口令随仓库分发，任何 checkout 都能构建同一签名身份。
+// 仍支持环境变量覆盖（换密钥做本地实验），默认读取仓库内 keystore/。
+val signingKeystore = System.getenv("ANDROID_SIGNING_KEYSTORE")
+    ?.takeIf { it.isNotBlank() }
+    ?.let { rootProject.file(it) }
+    ?: rootProject.file("keystore/xcf-release.jks")
+val signingCredentials = rootProject.file("keystore/credentials.txt")
+if (!signingKeystore.isFile || !signingCredentials.isFile) {
+    throw GradleException("公开签名文件缺失：$signingKeystore / $signingCredentials")
+}
+val credentialLines = signingCredentials.readLines()
+fun signingCredential(prefix: String): String =
+    credentialLines.firstOrNull { it.startsWith(prefix) }
+        ?.substringAfter(':')
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?: throw GradleException("credentials.txt 缺少 $prefix")
+val signingAlias = System.getenv("ANDROID_SIGNING_KEY_ALIAS") ?: signingCredential("alias")
+val signingStorePassword =
+    System.getenv("ANDROID_SIGNING_KEYSTORE_PASSWORD") ?: signingCredential("store/key password")
+val signingKeyPassword =
+    System.getenv("ANDROID_SIGNING_KEY_PASSWORD") ?: signingStorePassword
 
 android {
     namespace = "com.xcf.kitchen"
@@ -30,25 +47,25 @@ android {
     }
 
     signingConfigs {
-        if (signingReady) {
-            create("release") {
-                storeFile = rootProject.file(signingKeystorePath!!)
-                storePassword = System.getenv("ANDROID_SIGNING_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ANDROID_SIGNING_KEY_ALIAS")
-                keyPassword = System.getenv("ANDROID_SIGNING_KEY_PASSWORD")
-            }
+        create("release") {
+            storeFile = signingKeystore
+            storePassword = signingStorePassword
+            keyAlias = signingAlias
+            keyPassword = signingKeyPassword
         }
     }
 
     buildTypes {
+        // debug 也用公开密钥：本地安装与 Release 升级身份一致
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("release")
+        }
         release {
             // R8 缩减：体积更小、运行更快；JNA/UniFFI keep 规则由 :core 传递
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (signingReady) {
-                signingConfig = signingConfigs.getByName("release")
-            }
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -68,6 +85,7 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":designsystem"))
 
+    implementation(libs.android.material)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)

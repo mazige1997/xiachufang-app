@@ -34,9 +34,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface as TvSurface
-import com.xcf.kitchen.core.XcfClient
 import com.xcf.kitchen.designsystem.component.ErrorPane
-import com.xcf.kitchen.designsystem.state.rememberSearchController
+import com.xcf.kitchen.designsystem.state.SearchController
 import com.xcf.kitchen.tv.R
 import kotlinx.coroutines.launch
 
@@ -46,11 +45,10 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TvSearchScreen(
-    core: XcfClient,
+    controller: SearchController,
     onOpenRecipe: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val controller = rememberSearchController(core)
 
     Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 24.dp)) {
         Text(

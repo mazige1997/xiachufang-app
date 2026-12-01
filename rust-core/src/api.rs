@@ -6,7 +6,9 @@
 //! - 登录态失效（HTTP 463 / code 1178）统一映射为带提示的 `ApiError::Api`
 
 use std::sync::RwLock;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+use log::{debug, warn};
 
 use serde_json::{json, Map, Value};
 
@@ -148,26 +150,47 @@ impl XcfClient {
     }
 
     fn get_json(&self, path_or_url: &str, data: &Map<String, Value>) -> Result<Value, ApiError> {
-        let url = self.full_url(path_or_url);
-        let mut req = self.agent.get(&url).set("X-XCF-PDID", &self.pdid);
-        for (k, v) in self.common_data(data) {
-            req = req.query(&k, &query_str(&v));
+        // 只记录接口路径与参数个数：query 中可能带 sk，绝不落日志。
+        debug!("GET {} params={}", path_or_url, data.len());
+        let started = Instant::now();
+        let result = (|| -> Result<Value, ApiError> {
+            let url = self.full_url(path_or_url);
+            let mut req = self.agent.get(&url).set("X-XCF-PDID", &self.pdid);
+            for (k, v) in self.common_data(data) {
+                req = req.query(&k, &query_str(&v));
+            }
+            let body = parse_response(req.call().map_err(handle_err)?)?;
+            self.envelope(body)
+        })();
+        let elapsed = started.elapsed().as_millis();
+        match &result {
+            Ok(_) => debug!("GET {} ok in {}ms", path_or_url, elapsed),
+            Err(e) => warn!("GET {} failed in {}ms: {}", path_or_url, elapsed, e),
         }
-        let body = parse_response(req.call().map_err(handle_err)?)?;
-        self.envelope(body)
+        result
     }
 
     fn post_json(&self, path_or_url: &str, data: &Map<String, Value>) -> Result<Value, ApiError> {
-        let url = self.full_url(path_or_url);
-        let payload = Value::Object(self.common_data(data));
-        let resp = self
-            .agent
-            .post(&url)
-            .set("X-XCF-PDID", &self.pdid)
-            .send_json(payload)
-            .map_err(handle_err)?;
-        let body = parse_response(resp)?;
-        self.envelope(body)
+        debug!("POST {} params={}", path_or_url, data.len());
+        let started = Instant::now();
+        let result = (|| -> Result<Value, ApiError> {
+            let url = self.full_url(path_or_url);
+            let payload = Value::Object(self.common_data(data));
+            let resp = self
+                .agent
+                .post(&url)
+                .set("X-XCF-PDID", &self.pdid)
+                .send_json(payload)
+                .map_err(handle_err)?;
+            let body = parse_response(resp)?;
+            self.envelope(body)
+        })();
+        let elapsed = started.elapsed().as_millis();
+        match &result {
+            Ok(_) => debug!("POST {} ok in {}ms", path_or_url, elapsed),
+            Err(e) => warn!("POST {} failed in {}ms: {}", path_or_url, elapsed, e),
+        }
+        result
     }
 }
 

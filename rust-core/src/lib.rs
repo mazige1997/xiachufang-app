@@ -17,4 +17,27 @@ pub mod models;
 pub use api::{ApiError, XcfClient};
 pub use models::*;
 
+/// Kotlin 侧在启动时调用：debug 包输出 TRACE，release 只保留 WARN/ERROR。
+/// 日志 tag 为 `XcfKitchen-Rust`，与 Kotlin 的 `XcfKitchen-*` 系列一起过滤。
+#[uniffi::export]
+pub fn init_logging(debug: bool) {
+    #[cfg(target_os = "android")]
+    {
+        let level = if debug {
+            log::LevelFilter::Trace
+        } else {
+            log::LevelFilter::Warn
+        };
+        let _ = android_logger::init_once(
+            android_logger::Config::default()
+                .with_max_level(level)
+                .with_tag("XcfKitchen-Rust"),
+        );
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = debug;
+    }
+}
+
 uniffi::setup_scaffolding!();

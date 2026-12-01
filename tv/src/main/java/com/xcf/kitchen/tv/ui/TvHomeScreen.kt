@@ -24,9 +24,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.xcf.kitchen.core.XcfClient
 import com.xcf.kitchen.designsystem.component.ErrorPane
-import com.xcf.kitchen.designsystem.state.rememberFeedController
+import com.xcf.kitchen.designsystem.state.FeedController
 import kotlinx.coroutines.launch
 
 /**
@@ -35,11 +34,10 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun TvHomeScreen(
-    core: XcfClient,
+    controller: FeedController,
     onOpenRecipe: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val controller = rememberFeedController(core)
     val rowState = rememberLazyListState()
 
     // 横滑行接近行尾时自动加载下一页（与手机端瀑布流同一控制器）

@@ -21,8 +21,8 @@ captures/
 rust-core/target/
 rust-core/Cargo.lock.bak
 
-# 签名密钥（绝不入库）
-keystore/
+# 签名密钥：按需求公开随仓库分发（keystore/ 不再忽略）。
+# 这是研究用途应用的公开身份，任何人可用同一密钥构建可覆盖安装的包。
 
 # 系统文件
 .DS_Store

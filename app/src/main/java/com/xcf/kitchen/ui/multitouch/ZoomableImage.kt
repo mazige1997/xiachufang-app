@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -56,6 +55,11 @@ fun ZoomableImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
 ) {
+    val context = LocalContext.current
+    // ImageRequest 只在 url 变化时重建：重组时不再重复分配请求对象
+    val imageRequest = remember(url, context) {
+        ImageRequest.Builder(context).data(url).crossfade(true).build()
+    }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
     var scale by remember { mutableFloatStateOf(1f) }
     var offsetX by remember { mutableFloatStateOf(0f) }
@@ -128,10 +132,7 @@ fun ZoomableImage(
             )
         } else {
             AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(url)
-                    .crossfade(true)
-                    .build(),
+                model = imageRequest,
                 contentDescription = contentDescription,
                 modifier = Modifier
                     .fillMaxSize()
@@ -151,9 +152,12 @@ fun ZoomableImage(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(8.dp)
-                    .background(Color(0x99000000), RoundedCornerShape(8.dp))
+                    .background(
+                        MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.75f),
+                        RoundedCornerShape(8.dp),
+                    )
                     .padding(horizontal = 8.dp, vertical = 4.dp),
-                color = Color.White,
+                color = MaterialTheme.colorScheme.inverseOnSurface,
                 style = MaterialTheme.typography.labelSmall,
             )
         }

@@ -1,5 +1,6 @@
 package com.xcf.kitchen.designsystem.state
 
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -7,6 +8,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.xcf.kitchen.core.AppLog
 import com.xcf.kitchen.core.CoreClient
 import com.xcf.kitchen.core.RecipeDetail
 import com.xcf.kitchen.core.XcfClient
@@ -26,19 +28,38 @@ class RecipeDetailController(
     var reloadKey by mutableIntStateOf(0)
         private set
 
+    private var requestSerial = 0
+
     suspend fun load() {
+        val serial = ++requestSerial
         loading = true
         error = null
+        val started = SystemClock.elapsedRealtime()
+        AppLog.d("Detail") { "load #$serial: recipeId=$recipeId" }
         try {
-            detail = CoreClient.onIo { core.recipeDetail(recipeId) }
+            val loaded = CoreClient.onIo { core.recipeDetail(recipeId) }
+            if (serial != requestSerial) {
+                AppLog.d("Detail") { "discard stale detail #$serial" }
+                return
+            }
+            detail = loaded
+            AppLog.i("Detail") {
+                "detail #$serial ok: steps=${loaded.steps.size}, " +
+                    "${SystemClock.elapsedRealtime() - started}ms"
+            }
         } catch (e: Exception) {
-            error = CoreClient.errorText(e)
+            if (serial == requestSerial) {
+                val message = CoreClient.errorText(e)
+                error = message
+                AppLog.e("Detail", e) { "detail #$serial failed: $message" }
+            }
         } finally {
-            loading = false
+            if (serial == requestSerial) loading = false
         }
     }
 
     fun retry() {
+        AppLog.d("Detail") { "retry requested: $recipeId" }
         reloadKey++
     }
 }

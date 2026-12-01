@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,6 +15,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,56 +26,50 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.xcf.kitchen.core.XcfClient
+import com.xcf.kitchen.core.AppLog
 import com.xcf.kitchen.designsystem.component.ErrorPane
+import com.xcf.kitchen.designsystem.component.KitchenTopAppBar
 import com.xcf.kitchen.designsystem.component.RecipeCard
 import com.xcf.kitchen.designsystem.state.FeedController
-import com.xcf.kitchen.designsystem.state.rememberFeedController
 import kotlinx.coroutines.launch
 
 @Composable
 fun FeedScreen(
-    core: XcfClient,
+    controller: FeedController,
     columns: Int,
     onOpenRecipe: (String) -> Unit,
-    onHeroImage: (String?) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val controller = rememberFeedController(core)
 
-    // 首页首图交给多点触摸页做示例（仅在拿到非空值时上抛，不清空父级）
-    LaunchedEffect(controller.heroImage) {
-        if (controller.heroImage != null) onHeroImage(controller.heroImage)
-    }
-
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(
-                "下厨房 · 今日推荐",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground,
+    Scaffold(
+        topBar = {
+            KitchenTopAppBar(
+                title = "下厨房 · 今日推荐",
+                subtitle = "为你挑选的灵感菜谱",
             )
-            Text(
-                "为你挑选的灵感菜谱",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-        when {
-            controller.error != null && controller.cells.isEmpty() -> {
-                ErrorPane(
-                    controller.error,
-                    Modifier.weight(1f),
-                    onRetry = { scope.launch { controller.load(reset = true) } },
-                )
-            }
-            controller.cells.isEmpty() && controller.loading -> {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+        },
+        // 系统栏 inset 已在根容器统一处理，这里置零避免重复留白
+        contentWindowInsets = WindowInsets(0),
+    ) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            when {
+                controller.error != null && controller.cells.isEmpty() -> {
+                    ErrorPane(
+                        controller.error,
+                        Modifier.weight(1f),
+                        onRetry = {
+                            AppLog.d("Feed") { "retry first page" }
+                            scope.launch { controller.load(reset = true) }
+                        },
+                    )
                 }
+                controller.cells.isEmpty() && controller.loading -> {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+                else -> FeedGrid(controller, columns, onOpenRecipe, Modifier.weight(1f))
             }
-            else -> FeedGrid(controller, columns, onOpenRecipe, Modifier.weight(1f))
         }
     }
 }
@@ -135,7 +131,10 @@ private fun FeedGrid(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    TextButton(onClick = { scope.launch { controller.load(reset = false) } }) {
+                    TextButton(onClick = {
+                        AppLog.d("Feed") { "retry next page" }
+                        scope.launch { controller.load(reset = false) }
+                    }) {
                         Text("重试加载更多")
                     }
                 }

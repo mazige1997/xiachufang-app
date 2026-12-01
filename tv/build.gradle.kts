@@ -11,10 +11,27 @@ plugins {
 //   - JNA/UniFFI keep 规则由 :core 的 consumer-rules.pro 传递
 // ---------------------------------------------------------------------------
 
-// 发布签名：与 :app 相同的 CI 环境变量注入方式。
-val signingKeystorePath: String? = System.getenv("ANDROID_SIGNING_KEYSTORE")
-val signingReady: Boolean =
-    !signingKeystorePath.isNullOrBlank() && rootProject.file(signingKeystorePath).exists()
+// 公开签名：与 :app 共用仓库内 keystore；环境变量可覆盖。
+val signingKeystore = System.getenv("ANDROID_SIGNING_KEYSTORE")
+    ?.takeIf { it.isNotBlank() }
+    ?.let { rootProject.file(it) }
+    ?: rootProject.file("keystore/xcf-release.jks")
+val signingCredentials = rootProject.file("keystore/credentials.txt")
+if (!signingKeystore.isFile || !signingCredentials.isFile) {
+    throw GradleException("公开签名文件缺失：$signingKeystore / $signingCredentials")
+}
+val credentialLines = signingCredentials.readLines()
+fun signingCredential(prefix: String): String =
+    credentialLines.firstOrNull { it.startsWith(prefix) }
+        ?.substringAfter(':')
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?: throw GradleException("credentials.txt 缺少 $prefix")
+val signingAlias = System.getenv("ANDROID_SIGNING_KEY_ALIAS") ?: signingCredential("alias")
+val signingStorePassword =
+    System.getenv("ANDROID_SIGNING_KEYSTORE_PASSWORD") ?: signingCredential("store/key password")
+val signingKeyPassword =
+    System.getenv("ANDROID_SIGNING_KEY_PASSWORD") ?: signingStorePassword
 
 android {
     namespace = "com.xcf.kitchen.tv"
@@ -29,24 +46,23 @@ android {
     }
 
     signingConfigs {
-        if (signingReady) {
-            create("release") {
-                storeFile = rootProject.file(signingKeystorePath!!)
-                storePassword = System.getenv("ANDROID_SIGNING_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ANDROID_SIGNING_KEY_ALIAS")
-                keyPassword = System.getenv("ANDROID_SIGNING_KEY_PASSWORD")
-            }
+        create("release") {
+            storeFile = signingKeystore
+            storePassword = signingStorePassword
+            keyAlias = signingAlias
+            keyPassword = signingKeyPassword
         }
     }
 
     buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("release")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (signingReady) {
-                signingConfig = signingConfigs.getByName("release")
-            }
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -66,6 +82,7 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":designsystem"))
 
+    implementation(libs.android.material)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)

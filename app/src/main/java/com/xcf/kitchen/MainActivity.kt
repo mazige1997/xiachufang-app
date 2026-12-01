@@ -4,8 +4,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -15,6 +19,7 @@ import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSiz
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -22,20 +27,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.awaitPointerEvent
+import androidx.compose.ui.input.pointer.awaitPointerEventScope
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import com.xcf.kitchen.core.AppLog
 import com.xcf.kitchen.core.CoreClient
+import com.xcf.kitchen.designsystem.state.rememberFeedController
+import com.xcf.kitchen.designsystem.state.rememberSearchController
+import com.xcf.kitchen.designsystem.theme.KitchenTheme
 import com.xcf.kitchen.ui.detail.RecipeDetailScreen
 import com.xcf.kitchen.ui.feed.FeedScreen
 import com.xcf.kitchen.ui.multitouch.MultiTouchPlayground
 import com.xcf.kitchen.ui.search.SearchScreen
-import com.xcf.kitchen.designsystem.theme.KitchenTheme
 
 class MainActivity : ComponentActivity() {
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppLog.initialize(applicationContext)
+        // targetSdk 35 强制边到边：主动开启并统一在系统栏安全区内排版
+        enableEdgeToEdge()
         setContent {
             // 旋转/分屏/折叠屏都会重建 Activity，WindowSizeClass 随之更新 → 自适应布局
             val widthSizeClass = calculateWindowSizeClass(this).widthSizeClass
@@ -61,48 +75,44 @@ private fun columnsFor(widthSizeClass: WindowWidthSizeClass): Int = when (widthS
     else -> 4
 }
 
-@Composable
-private fun AppRoot(widthSizeClass: WindowWidthSizeClass) {
-    // LocalContext.current 是 composable 调用，不能放进 remember{} 的
-    // @DisallowComposableCalls lambda，须先取出再捕获。
-    val context = LocalContext.current
-    val core = remember { CoreClient.obtain(context) }
-    var tabIndex by rememberSaveable { mutableIntStateOf(0) }
-    var detailRecipeId by rememberSaveable { mutableStateOf<String?>(null) }
-    var heroImage by remember { mutableStateOf<String?>(null) }
-
-    BackHandler(enabled = detailRecipeId != null) { detailRecipeId = null }
-
-    val content: @Composable () -> Unit = {
-        Box(Modifier.fillMaxSize()) {
-            when (TABS[tabIndex.coerceIn(0, TABS.lastIndex)].key) {
-                "home" -> FeedScreen(
-                    core,
-                    columns = columnsFor(widthSizeClass),
-                    onOpenRecipe = { detailRecipeId = it },
-                    onHeroImage = { heroImage = it },
-                )
-                "search" -> SearchScreen(
-                    core,
-                    columns = columnsFor(widthSizeClass),
-                    onOpenRecipe = { detailRecipeId = it },
-                )
-                else -> MultiTouchPlayground(sampleImageUrl = heroImage)
-            }
-            detailRecipeId?.let { id ->
-                RecipeDetailScreen(
-                    core = core,
-                    recipeId = id,
-                    widthSizeClass = widthSizeClass,
-                    onBack = { detailRecipeId = null },
-                )
-            }
+/** 吃掉未被详情内容消费的触摸，避免点击穿透到下面的首页列表。 */
+private fun Modifier.consumeTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent()
+            event.changes.forEach { if (!it.isConsumed) it.consume() }
         }
     }
+}
 
-    if (detailRecipeId == null) {
-        // NavigationSuiteScaffold：紧凑屏底部 NavigationBar → 中屏侧边 NavigationRail →
-        // 展开态 NavigationDrawer，M3 自适应导航一键完成
+@Composable
+private fun AppRoot(widthSizeClass: WindowWidthSizeClass) {
+    val context = LocalContext.current
+    val core = remember { CoreClient.obtain(context) }
+    // 控制器提升到根：切 Tab / 开关详情不再重新请求首页与搜索
+    val feedController = rememberFeedController(core)
+    val searchController = rememberSearchController(core)
+    var tabIndex by rememberSaveable { mutableIntStateOf(0) }
+    var detailRecipeId by rememberSaveable { mutableStateOf<String?>(null) }
+    var heroImage by rememberSaveable { mutableStateOf<String?>(null) }
+
+    BackHandler(enabled = detailRecipeId != null) {
+        AppLog.d("Nav") { "back: close detail" }
+        detailRecipeId = null
+    }
+
+    LaunchedEffect(tabIndex) {
+        AppLog.d("Nav") { "tab=${TABS[tabIndex.coerceIn(0, TABS.lastIndex)].key}" }
+    }
+    LaunchedEffect(detailRecipeId) {
+        AppLog.d("Nav") { "detail=${detailRecipeId ?: "closed"}" }
+    }
+    // 首页首图交给多点触摸页做示例（仅在拿到非空值时上抛，不清空父级）
+    LaunchedEffect(feedController.heroImage) {
+        feedController.heroImage?.let { heroImage = it }
+    }
+
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
         NavigationSuiteScaffold(
             navigationSuiteItems = {
                 TABS.forEachIndexed { index, tab ->
@@ -117,12 +127,36 @@ private fun AppRoot(widthSizeClass: WindowWidthSizeClass) {
                 }
             },
         ) {
-            content()
-        }
-    } else {
-        // 详情为整屏覆盖层，隐藏导航套件
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            content()
+            Box(Modifier.fillMaxSize()) {
+                when (TABS[tabIndex.coerceIn(0, TABS.lastIndex)].key) {
+                    "home" -> FeedScreen(
+                        controller = feedController,
+                        columns = columnsFor(widthSizeClass),
+                        onOpenRecipe = { detailRecipeId = it },
+                    )
+                    "search" -> SearchScreen(
+                        controller = searchController,
+                        columns = columnsFor(widthSizeClass),
+                        onOpenRecipe = { detailRecipeId = it },
+                    )
+                    else -> MultiTouchPlayground(sampleImageUrl = heroImage)
+                }
+                // 详情作为覆盖层保留底层页面组合，关闭时列表与滚动位置不丢失
+                detailRecipeId?.let { id ->
+                    Box(Modifier.fillMaxSize()) {
+                        Surface(
+                            Modifier.fillMaxSize().consumeTouches(),
+                            color = MaterialTheme.colorScheme.surface,
+                        ) {}
+                        RecipeDetailScreen(
+                            core = core,
+                            recipeId = id,
+                            widthSizeClass = widthSizeClass,
+                            onBack = { detailRecipeId = null },
+                        )
+                    }
+                }
+            }
         }
     }
 }

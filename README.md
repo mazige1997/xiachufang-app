@@ -24,12 +24,14 @@ xiachufang-app/
 │   ├── build.gradle.kts       #   Rust 交叉编译 + UniFFI 绑定生成任务（buildRust）
 │   ├── consumer-rules.pro     #   JNA/UniFFI keep 规则（随依赖传递给 :app/:tv）
 │   └── src/main/java/com/xcf/kitchen/core/
-│       └── CoreClient.kt      #   UniFFI 绑定包装（pdid 持久化、IO 调度）；XcfClient 等为生成代码
+│       ├── CoreClient.kt      #   UniFFI 绑定包装（pdid 持久化、IO 调度、Rust 日志初始化）
+│       ├── AppLog.kt          #   全局日志（logcat + 环形缓冲 + 未捕获异常捕获）
+│       └── xcf_core.kt        #   UniFFI 生成代码（构建期注入，不入库）
 ├── designsystem/              # :designsystem 共享设计系统（Android Library）
 │   └── src/main/java/com/xcf/kitchen/designsystem/
 │       ├── theme/             #   M3 主题（品牌番茄红种子色板、动态取色、深色模式）
-│       ├── component/         #   RecipeCard / ErrorPane（手机与 TV 共用）
-│       └── state/             #   Feed/Search/RecipeDetail 控制器（分页与加载逻辑复用）
+│       ├── component/         #   KitchenTopAppBar / RecipeCard / ErrorPane（手机与 TV 共用）
+│       └── state/             #   Feed/Search/RecipeDetail 控制器（分页、竞态保护、日志）
 ├── app/                       # :app 手机 + 平板 APK
 │   └── src/main/java/com/xcf/kitchen/
 │       ├── MainActivity.kt            # NavigationSuiteScaffold 自适应导航 + 详情浮层
@@ -57,6 +59,9 @@ xiachufang-app/
   10-foot 深色优先（TV 无动态取色）
 - 全部尺寸使用 dp/sp（分辨率无关），旋转/分屏/折叠屏重建后自动重算布局
 - 手机端深色模式跟随系统；Android 12+ 使用动态取色（Material You）；TV 固定深色
+- 全端 Material Design 3：M3 XML 系统主题 + `KitchenTheme` 色彩/字形/圆角角色；
+  统一 `KitchenTopAppBar`（M3 TopAppBar）、`Scaffold`、`ElevatedCard`、`SuggestionChip`
+  等组件；API 35 启用 edge-to-edge，系统栏 inset 在根容器统一消费
 - minSdk 24（Android 7.0）/ target & compileSdk 35
 
 ## 多点触摸
@@ -66,7 +71,26 @@ xiachufang-app/
   单指仅在放大后拦截平移（scale==1 时放行父级列表滚动，修复手势冲突），
   平移带边界钳制（图片不会被拖出可视区）
 - `MultiTouchPlayground`：`awaitEachGesture` 逐指针处理，每个手指独立轨迹（按 pointerId
-  着色），HUD 实时显示活跃指针数；轨迹条数与单条轨迹点数封顶（内存上限）
+  着色），HUD 实时显示活跃指针数；轨迹条数与单条轨迹点数封顶（内存上限）；Path 增量
+  追加，指针移动只重组画板子组件；「诊断日志」面板查看最近 logcat 记录
+
+## 调试日志
+
+- **logcat**：所有日志统一前缀 `XcfKitchen-`，一条命令看全链路：
+
+  ```bash
+  adb logcat -s XcfKitchen-*:V XcfKitchen-Rust:V
+  ```
+
+  Kotlin 侧 tag 包括 `XcfKitchen-Core/Feed/Search/Detail/Nav/TvNav/Crash`；
+  Rust 侧 tag 为 `XcfKitchen-Rust`（记录接口路径、参数个数、耗时与失败原因，
+  **不输出 sk / 完整 query / 设备号**）。
+- **应用内面板**：「多点触摸」页 → `诊断日志` 可查看最近 120 条记录，支持刷新/清空，
+  无需连接 adb 也能现场排查。
+- **级别策略**：debuggable 构建输出全级别；release 仅保留 WARN/ERROR，
+  且消息使用 lambda 惰性构造，关闭级别时无字符串拼接开销。
+- **崩溃捕获**：安装全局 UncaughtExceptionHandler，崩溃前把线程与堆栈写入日志，
+  再交回系统默认处理器，不吞异常。
 
 ## 构建
 
@@ -74,7 +98,7 @@ xiachufang-app/
 
 推送/PR 到 GitHub 即自动构建（`.github/workflows/android.yml`）：
 
-1. temurin JDK 17 + Rust stable（3 个 Android target）+ cargo-ndk + NDK 26.1.10909165
+1. temurin JDK 17 + Rust stable（3 个 Android target）+ cargo-ndk + runner 预装 NDK 27.3
 2. Rust 单元测试（ubuntu 宿主）+ 线上只读冒烟测试（best effort）
 3. `gradle :app:assembleDebug :tv:assembleDebug` —— :core 模块的 `buildRust` 任务自动执行
    `cargo ndk`（3 ABI → `core/src/main/jniLibs/`）和 `uniffi-bindgen`
@@ -84,7 +108,7 @@ xiachufang-app/
 ### 本地构建前置
 
 ```
-JDK 17、Android SDK/NDK 26.1.10909165（ANDROID_NDK_HOME 指向 NDK）
+JDK 17、Android SDK/NDK 27.3（ANDROID_NDK_HOME 指向 NDK）
 Rust stable + rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
 cargo install cargo-ndk --locked
 ```
@@ -111,24 +135,24 @@ cargo test --test live -- --ignored --nocapture   # 线上只读冒烟（需网�
 
 ## 发布与签名（GitHub Release）
 
-签名采用 Gradle 标准 `signingConfigs`（密钥库经 GitHub Secrets 注入），发布使用成熟模块
-`softprops/action-gh-release@v2`。推送 `v*` tag 即自动发布已签名安装包；未配置 Secrets 时
-release 任务会直接失败并提示缺少哪些 Secret（绝不发布未签名包）。
+**签名完全公开**：`keystore/` 随仓库分发，`xcf-release.jks`、口令与别名均公开，
+`:app` / `:tv` 的 debug 与 release 构建都使用同一签名配置。任何 checkout 都能本地
+构建出与 Release 同签名身份的安装包，覆盖升级不会报「签名不一致」。
 
-### 1) 配置 Secrets（一次性）
-
-仓库 → Settings → Secrets and variables → Actions → New repository secret：
-
-| Secret | 值 |
+| 文件 | 用途 |
 |---|---|
-| `ANDROID_SIGNING_KEYSTORE_BASE64` | `keystore/xcf-release.jks.b64` 文件内容（单行 base64） |
-| `ANDROID_SIGNING_KEYSTORE_PASSWORD` | `keystore/credentials.txt` 中的密码 |
-| `ANDROID_SIGNING_KEY_ALIAS` | `xcf` |
-| `ANDROID_SIGNING_KEY_PASSWORD` | 同上密码（PKCS12 中 key 与 store 密码一致） |
+| `keystore/xcf-release.jks` | 应用签名密钥库（PKCS12） |
+| `keystore/credentials.txt` | 别名 `xcf` / store 与 key 口令 |
+| `keystore/xcf-release.jks.b64` | 密钥库 base64 备份（便于复制/核验） |
 
-本地查看：`cat keystore/credentials.txt`、`cat keystore/xcf-release.jks.b64`
+Gradle 默认读取上述公开文件；如需临时换密钥，可用环境变量
+`ANDROID_SIGNING_KEYSTORE` / `ANDROID_SIGNING_KEYSTORE_PASSWORD` /
+`ANDROID_SIGNING_KEY_ALIAS` / `ANDROID_SIGNING_KEY_PASSWORD` 覆盖。
 
-### 2) 发布流程
+> 注意：私钥已公开，任何人都能用同一身份签名。这是研究用途应用的公开身份策略，
+> 不要复用该密钥签名其他应用；也不要误以为公开签名能提供来源认证。
+
+### 1) 发布流程
 
 ```bash
 git tag v1.0.0 && git push origin v1.0.0
@@ -136,12 +160,21 @@ git tag v1.0.0 && git push origin v1.0.0
 
 Actions 自动执行：测试 → 签名构建 release（app + tv 各自 APK + AAB；versionName = tag 去掉
 `v` 前缀，versionCode = 提交数）→ `apksigner verify` 验签 → 创建 GitHub Release 并上传安装包。
+CI 不再依赖任何 GitHub Secrets；发布前 `apksigner verify --print-certs` 强制核对证书。
 
-### 3) 密钥库保管（重要）
+### 2) 证书指纹（验签用）
 
-- `keystore/` 已加入 `.gitignore`，**绝不入库**
-- `xcf-release.jks` 是应用升级身份凭证：丢失/更换后用户将无法覆盖安装升级，请异地备份
-- 证书指纹（SHA-256）：`94:80:EF:F3:6F:9A:4C:28:B6:1F:39:4F:01:33:0F:9C:20:8C:9E:A8:5D:6F:46:16:64:7E:7E:B4:AC:33:10:E4`
+SHA-256：
+`94:80:EF:F3:6F:9A:4C:28:B6:1F:39:4F:01:33:0F:9C:20:8C:9E:A8:5D:6F:46:16:64:7E:7E:B4:AC:33:10:E4`
+
+本地核验：
+
+```bash
+keytool -list -v -keystore keystore/xcf-release.jks -storetype PKCS12 \
+  -storepass "$(grep 'store/key password' keystore/credentials.txt | cut -d: -f2- | xargs)"
+```
+
+> 更换密钥会导致用户无法覆盖安装升级；本项目按公开身份策略固定使用上述密钥。
 
 ## 工程质量
 
@@ -151,12 +184,16 @@ Actions 自动执行：测试 → 签名构建 release（app + tv 各自 APK + A
 - **Rust 核心**：解析全程借用（响应子树零深拷贝）、信封强校验、登录态失效统一映射
   （463/1178）、超时可配（`new_with_timeouts`，越界自动收敛）、协议细节有单测钉住
   （query 序列化/公共参数/信封/错误映射/游标解析）
-- **Compose UI**：列表 key 唯一稳定（防重复 key 崩溃）、分页失败保留已加载内容并提供
-  重试（首屏与加载更多两条链路）、ZoomableImage 手势分级（scale==1 放行列表滚动 /
-  放大后拦截平移）且平移有边界、涂鸦画板轨迹数与点数封顶（内存上限）、详情页状态可跨
-  进程恢复（rememberSaveable）
-- **发布**：release 开启 R8 缩减 + 资源收缩（JNA/UniFFI keep 规则齐备）、签名走
-  GitHub Secrets、`apksigner verify` 强制验签后才发布
+- **Compose UI**：列表 key 唯一稳定（分页结果按 recipeId/url 去重，防重复 key 崩溃）、
+  分页失败保留已加载内容并提供重试（首屏与加载更多两条链路）、ZoomableImage 手势分级
+  （scale==1 放行列表滚动 / 放大后拦截平移）且平移有边界、涂鸦画板轨迹数与点数封顶
+  （Path 增量追加，绘制不再每帧重建全部路径）
+- **状态稳定性**：控制器提升到根组合，切 Tab / 开关详情不重新请求数据、滚动位置不丢；
+  搜索与详情用递增序号丢弃过期响应，避免慢请求覆盖新结果；详情覆盖层消费穿透触摸
+- **性能**：ImageRequest 只在 url 变化时重建；指针移动只重组画板子组件；Rust 解析全程
+  借用、日志惰性构造；API 35 edge-to-edge + 统一 inset 处理
+- **发布**：release 开启 R8 缩减 + 资源收缩（JNA/UniFFI keep 规则齐备）、签名密钥公开
+  随仓库分发、`apksigner verify` 强制验签后才发布
 - **构建**：Gradle build cache 开启、版本全锁定（version catalog / Cargo.lock）
 
 ## 协议要点（Rust 核心已内置）

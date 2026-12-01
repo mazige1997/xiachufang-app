@@ -1,4 +1,7 @@
 <resources>
-    <!-- TV 深色基座（Compose 主题由 KitchenTheme 接管，此处仅保证启动窗口为暗色） -->
-    <style name="Theme.XcfKitchen.Tv" parent="android:Theme.Material.NoActionBar" />
+    <!-- TV 深色 M3 基座（Compose 主题由 KitchenTheme 接管，此处保证启动窗口为暗色） -->
+    <style name="Theme.XcfKitchen.Tv" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+    </style>
 </resources>

@@ -1,3 +1,7 @@
 <resources>
-    <style name="Theme.XcfKitchen" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- M3 系统主题：启动窗口、系统栏与 Compose KitchenTheme 保持同一套色彩角色 -->
+    <style name="Theme.XcfKitchen" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+    </style>
 </resources>

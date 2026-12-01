@@ -24,8 +24,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +36,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.WindowInsets
 import coil.compose.AsyncImage
 import com.xcf.kitchen.R
 import com.xcf.kitchen.core.Author
@@ -42,9 +45,9 @@ import com.xcf.kitchen.core.RecipeDetail
 import com.xcf.kitchen.core.Step
 import com.xcf.kitchen.core.XcfClient
 import com.xcf.kitchen.designsystem.component.ErrorPane
+import com.xcf.kitchen.designsystem.component.KitchenTopAppBar
 import com.xcf.kitchen.designsystem.state.rememberRecipeDetailController
 import com.xcf.kitchen.ui.multitouch.ZoomableImage
-import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 
 @Composable
 fun RecipeDetailScreen(
@@ -55,38 +58,38 @@ fun RecipeDetailScreen(
 ) {
     val controller = rememberRecipeDetailController(core, recipeId)
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().height(52.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(painterResource(R.drawable.ic_back), contentDescription = "返回")
-                }
-                Text(
-                    "菜谱详情",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+    Scaffold(
+        topBar = {
+            KitchenTopAppBar(
+                title = "菜谱详情",
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(painterResource(R.drawable.ic_back), contentDescription = "返回")
+                    }
+                },
+            )
+        },
+        contentWindowInsets = WindowInsets(0),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) { padding ->
+        Surface(Modifier.padding(padding).fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             when {
                 controller.loading && controller.detail == null -> {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
                     }
                 }
                 controller.error != null -> ErrorPane(
                     controller.error,
-                    Modifier.weight(1f),
+                    Modifier.fillMaxSize(),
                     onRetry = { controller.retry() },
                 )
                 else -> controller.detail?.let { d ->
                     if (widthSizeClass == WindowWidthSizeClass.Compact) {
-                        DetailOnePane(d, Modifier.weight(1f))
+                        DetailOnePane(d, Modifier.fillMaxSize())
                     } else {
                         // 平板 / 横屏 / 展开态：左侧大图 + 右侧图文步骤 两栏布局
-                        DetailTwoPane(d, Modifier.weight(1f))
+                        DetailTwoPane(d, Modifier.fillMaxSize())
                     }
                 }
             }

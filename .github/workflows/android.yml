@@ -97,37 +97,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: "Guard: signing secrets must be configured"
-        env:
-          B64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
-          PW: ${{ secrets.ANDROID_SIGNING_KEYSTORE_PASSWORD }}
-          ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
-          KEY_PW: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
-        run: |
-          missing=""
-          [ -z "$B64" ] && missing="$missing ANDROID_SIGNING_KEYSTORE_BASE64"
-          [ -z "$PW" ] && missing="$missing ANDROID_SIGNING_KEYSTORE_PASSWORD"
-          [ -z "$ALIAS" ] && missing="$missing ANDROID_SIGNING_KEY_ALIAS"
-          [ -z "$KEY_PW" ] && missing="$missing ANDROID_SIGNING_KEY_PASSWORD"
-          if [ -n "$missing" ]; then
-            echo "::error::缺少 GitHub Secrets:$missing （见 README「发布与签名」）"
-            exit 1
-          fi
-
-      - name: Decode signing keystore
-        env:
-          B64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
-          PW: ${{ secrets.ANDROID_SIGNING_KEYSTORE_PASSWORD }}
-          ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
-          KEY_PW: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
-        run: |
-          mkdir -p keystore
-          printf '%s' "$B64" | base64 -d > keystore/xcf-release.jks
-          echo "ANDROID_SIGNING_KEYSTORE=keystore/xcf-release.jks" >> "$GITHUB_ENV"
-          echo "ANDROID_SIGNING_KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
-          echo "ANDROID_SIGNING_KEY_ALIAS=$ALIAS" >> "$GITHUB_ENV"
-          echo "ANDROID_SIGNING_KEY_PASSWORD=$KEY_PW" >> "$GITHUB_ENV"
-
+      # 公开签名：keystore/credentials.txt 随仓库分发，Gradle 默认读取，
+      # 无需 GitHub Secrets，也不存在「未签名包被误发布」的情况。
       - name: Version metadata from tag
         run: |
           echo "VERSION_CODE=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
