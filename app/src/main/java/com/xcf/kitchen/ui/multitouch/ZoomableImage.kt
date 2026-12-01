@@ -43,7 +43,7 @@ private const val DOUBLE_TAP_SCALE = 2.5f
 private const val ZOOMED_THRESHOLD = 1.01f
 
 /**
- * 多点触摸图片（企业级手势实现）：
+ * 缩放图片（详情页步骤图手势支持）：
  * - 双指：捏合缩放 / 平移 / 旋转（calculateZoom/Pan/Rotation，多指针实时变换）
  * - 单指：仅在放大后拦截平移；scale==1 时不消费事件，放行父级列表滚动（手势冲突修复）
  * - 平移边界钳制：只允许拖动 (scale-1)*容器尺寸/2，图片不会被拖出可视区

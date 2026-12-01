@@ -82,9 +82,9 @@ xiachufang-app/
   双重绘制；用料面板圆角容器分隔线
 - minSdk 24（Android 7.0）/ target & compileSdk 35
 
-## 多点触摸
+## 图片手势缩放
 
-- `ZoomableImage`（详情页大图使用）：`awaitEachGesture` 手势分级 —— 双指捏合缩放 / 平移 /
+- `ZoomableImage`（详情页步骤图使用）：双指捏合缩放 / 平移 /
   旋转（`calculateZoom/Pan/Rotation`），双击 1x ↔ 2.5x 切换，缩放角标实时显示；
   单指仅在放大后拦截平移（scale==1 时放行父级列表滚动，修复手势冲突），
   平移带边界钳制（图片不会被拖出可视区）；图片加载失败支持点击重试
