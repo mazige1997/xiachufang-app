@@ -59,10 +59,27 @@ xiachufang-app/
   左侧焦点导航栏 + 首页大图/横滑行，tv-material Surface 自带遥控器焦点放大与高亮；
   10-foot 深色优先（TV 无动态取色）
 - 全部尺寸使用 dp/sp（分辨率无关），旋转/分屏/折叠屏重建后自动重算布局
-- 手机端深色模式跟随系统；Android 12+ 使用动态取色（Material You）；TV 固定深色
+- 手机端深色模式跟随系统；色板固定为品牌番茄红（借鉴成熟食品类应用的品牌一致性，
+  不随 Material You 动态取色）；TV 固定深色
 - 全端 Material Design 3：M3 XML 系统主题 + `KitchenTheme` 色彩/字形/圆角角色；
-  统一 `KitchenTopAppBar`（M3 TopAppBar）、`Scaffold`、`ElevatedCard`、`SuggestionChip`
+  统一 `KitchenTopAppBar`（M3 TopAppBar）、`Scaffold`、扁平 `Card`、`SuggestionChip`
   等组件；API 35 启用 edge-to-edge，系统栏 inset 在根容器统一消费
+
+## UI 体验与流畅度（企业级规范）
+
+- **加载体验**：全站骨架屏（`CardGridSkeleton`/`LineSkeleton`）替代转圈——与真实卡片
+  同构的占位布局，首屏即见结构，降低等待焦虑；骨架脉动动画用 `graphicsLayer` 在
+  【绘制期】读取动画值，全程零重组，低端机开销接近纯 GPU 合成；不用 shimmer 渐变位移
+- **下拉刷新**：首页推荐流接入 M3 `PullToRefreshBox`（成功后才替换列表，失败保留原内容）
+- **详情浮层动画**：滑入 + 淡入（`AnimatedVisibility` + tween），只用位移/透明度
+  （GPU 合成通道），低端机不掉帧；退场快速淡出
+- **扁平卡片**：`RecipeCard` 去阴影（0 elevation），低端机省掉每张卡的 shadow layer
+  与滚动重绘开销，以「图片 + 留白」组织层级；4:3 图比例与作者行信息密度参考成熟菜谱应用
+- **信息架构**：紧凑顶栏单行标题（底部导航已标识位置，去掉冗余副标题）；搜索页不设
+  TopAppBar，搜索框即入口（带 leading 图标 + 一键清空）；空态/错误态统一组件
+  （`EmptyPane` / `ErrorPane`，图标 + 简短标题 + 引导文案）
+- **详情页**：视频 16:9、步骤图 4:3 自适应比例（不再写死高度）；去除冗余 Surface
+  双重绘制；用料面板圆角容器分隔线
 - minSdk 24（Android 7.0）/ target & compileSdk 35
 
 ## 多点触摸

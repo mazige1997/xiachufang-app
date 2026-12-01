@@ -7,11 +7,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -23,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xcf.kitchen.core.AppLog
+import com.xcf.kitchen.designsystem.component.CardGridSkeleton
 import com.xcf.kitchen.designsystem.component.ErrorPane
 import com.xcf.kitchen.designsystem.component.KitchenTopAppBar
 import com.xcf.kitchen.designsystem.component.RecipeCard
@@ -39,10 +39,7 @@ fun PopularScreen(
 
     Scaffold(
         topBar = {
-            KitchenTopAppBar(
-                title = "热门菜谱榜",
-                subtitle = "大家都在做的菜",
-            )
+            KitchenTopAppBar(title = "热门榜单")
         },
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
@@ -59,16 +56,14 @@ fun PopularScreen(
                     )
                 }
                 controller.cells.isEmpty() && controller.loading -> {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
+                    CardGridSkeleton(columns, Modifier.weight(1f))
                 }
                 else -> LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     itemsIndexed(
                         controller.cells,
@@ -99,16 +94,6 @@ fun PopularScreen(
                                 TextButton(onClick = { scope.launch { controller.load() } }) {
                                     Text("重试")
                                 }
-                            }
-                        }
-                    }
-                    if (controller.loading && controller.cells.isNotEmpty()) {
-                        item(key = "loading") {
-                            Box(
-                                Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator(Modifier.size(28.dp))
                             }
                         }
                     }

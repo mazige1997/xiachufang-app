@@ -284,9 +284,11 @@ private fun StepRow(no: Int, step: Step) {
 @Composable
 private fun TvVideoCard(video: VideoInfo, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        // durationSecs 由 Rust u32 生成为 Kotlin UInt，先转 Int 再做分钟换算
+        val totalSecs = video.durationSecs.toInt()
         Text(
-            if (video.durationSecs > 0) {
-                "视频做法（约 ${video.durationSecs / 60} 分 ${video.durationSecs % 60} 秒）"
+            if (totalSecs > 0) {
+                "视频做法（约 ${totalSecs / 60} 分 ${totalSecs % 60} 秒）"
             } else {
                 "视频做法"
             },

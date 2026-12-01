@@ -7,17 +7,18 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
@@ -27,12 +28,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xcf.kitchen.core.AppLog
+import com.xcf.kitchen.designsystem.component.CardGridSkeleton
 import com.xcf.kitchen.designsystem.component.ErrorPane
 import com.xcf.kitchen.designsystem.component.KitchenTopAppBar
 import com.xcf.kitchen.designsystem.component.RecipeCard
 import com.xcf.kitchen.designsystem.state.FeedController
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedScreen(
     controller: FeedController,
@@ -43,10 +46,8 @@ fun FeedScreen(
 
     Scaffold(
         topBar = {
-            KitchenTopAppBar(
-                title = "下厨房 · 今日推荐",
-                subtitle = "为你挑选的灵感菜谱",
-            )
+            // 紧凑顶栏：底部导航已标识位置，标题单行足够（借鉴成熟 app 的信息密度）
+            KitchenTopAppBar(title = "今日推荐")
         },
         // 系统栏 inset 已在根容器统一处理，这里置零避免重复留白
         contentWindowInsets = WindowInsets(0),
@@ -64,11 +65,18 @@ fun FeedScreen(
                     )
                 }
                 controller.cells.isEmpty() && controller.loading -> {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
+                    CardGridSkeleton(columns, Modifier.weight(1f))
                 }
-                else -> FeedGrid(controller, columns, onOpenRecipe, Modifier.weight(1f))
+                else -> PullToRefreshBox(
+                    isRefreshing = controller.loading && controller.cells.isNotEmpty(),
+                    onRefresh = {
+                        AppLog.d("Feed") { "pull refresh" }
+                        scope.launch { controller.load(reset = true) }
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    FeedGrid(controller, columns, onOpenRecipe)
+                }
             }
         }
     }
@@ -79,7 +87,6 @@ private fun FeedGrid(
     controller: FeedController,
     columns: Int,
     onOpenRecipe: (String) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
     val gridState = rememberLazyGridState()
@@ -99,10 +106,10 @@ private fun FeedGrid(
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
         state = gridState,
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // index 参与拼 key：保证唯一（防重复 key 崩溃）且稳定
         itemsIndexed(

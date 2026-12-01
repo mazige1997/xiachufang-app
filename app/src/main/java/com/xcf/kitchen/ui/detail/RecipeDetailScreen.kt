@@ -75,7 +75,8 @@ fun RecipeDetailScreen(
         contentWindowInsets = WindowInsets(0),
         containerColor = MaterialTheme.colorScheme.surface,
     ) { padding ->
-        Surface(Modifier.padding(padding).fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        // Scaffold 已提供 containerColor，这里不再包一层 Surface（减少过度绘制）
+        Box(Modifier.padding(padding).fillMaxSize()) {
             when {
                 controller.loading && controller.detail == null -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -252,9 +253,11 @@ private fun SectionTitle(text: String) {
 @Composable
 private fun VideoCard(video: VideoInfo, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        // durationSecs 由 Rust u32 生成为 Kotlin UInt，先转 Int 再做分钟换算
+        val totalSecs = video.durationSecs.toInt()
         SectionTitle(
-            if (video.durationSecs > 0) {
-                "视频做法（约 ${video.durationSecs / 60} 分 ${video.durationSecs % 60} 秒）"
+            if (totalSecs > 0) {
+                "视频做法（约 ${totalSecs / 60} 分 ${totalSecs % 60} 秒）"
             } else {
                 "视频做法"
             }
@@ -264,7 +267,7 @@ private fun VideoCard(video: VideoInfo, modifier: Modifier = Modifier) {
             url = video.url,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(420.dp)
+                .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(16.dp)),
         )
     }
@@ -281,16 +284,7 @@ private fun AuthorRow(author: Author) {
                 .clip(CircleShape),
         )
         Spacer(Modifier.width(10.dp))
-        Column {
-            Text(author.name.ifBlank { "匿名厨师" }, style = MaterialTheme.typography.bodyMedium)
-            if (author.id.isNotBlank()) {
-                Text(
-                    "用户 id：${author.id}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        Text(author.name.ifBlank { "匿名厨师" }, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -346,7 +340,7 @@ private fun StepRow(no: Int, step: Step) {
                     contentDescription = "第 $no 步配图",
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(180.dp)
+                        .aspectRatio(4f / 3f)
                         .clip(RoundedCornerShape(16.dp)),
                 )
             }

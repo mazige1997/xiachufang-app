@@ -11,18 +11,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.xcf.kitchen.core.AppLog
 import com.xcf.kitchen.designsystem.component.ErrorPane
 import com.xcf.kitchen.designsystem.component.KitchenTopAppBar
+import com.xcf.kitchen.designsystem.component.LineSkeleton
 import com.xcf.kitchen.designsystem.state.CategoryController
 import kotlinx.coroutines.launch
 
@@ -39,10 +39,7 @@ fun CategoryScreen(
 
     Scaffold(
         topBar = {
-            KitchenTopAppBar(
-                title = "菜谱分类",
-                subtitle = "按分类找菜，点击直接搜索",
-            )
+            KitchenTopAppBar(title = "分类")
         },
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
@@ -59,9 +56,8 @@ fun CategoryScreen(
                     )
                 }
                 controller.groups.isEmpty() && controller.loading -> {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
+                    // 分组条目骨架：4 行占位与真实分组密度一致
+                    LineSkeleton(lines = 4, modifier = Modifier.weight(1f))
                 }
                 else -> Column(
                     Modifier
@@ -73,7 +69,9 @@ fun CategoryScreen(
                         if (group.title.isNotBlank()) {
                             Text(
                                 group.title,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp),
                             )
                         }
                         FlowRow(
@@ -92,6 +90,7 @@ fun CategoryScreen(
                             }
                         }
                     }
+                    Box(Modifier.padding(bottom = 24.dp))
                 }
             }
         }

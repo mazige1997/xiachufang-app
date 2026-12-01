@@ -5,6 +5,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,7 +62,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             // 旋转/分屏/折叠屏都会重建 Activity，WindowSizeClass 随之更新 → 自适应布局
             val widthSizeClass = calculateWindowSizeClass(this).widthSizeClass
-            KitchenTheme {
+            // 固定品牌番茄红色板：成熟食品类应用（下厨房/美团）都保持品牌一致，
+            // 不跟随 Material You 动态取色（壁纸色会把美食 app 染成任意颜色）
+            KitchenTheme(dynamicColor = false) {
                 AppRoot(widthSizeClass)
             }
         }
@@ -101,6 +109,9 @@ private fun AppRoot(widthSizeClass: WindowWidthSizeClass) {
     val searchController = rememberSearchController(core)
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     var detailRecipeId by rememberSaveable { mutableStateOf<String?>(null) }
+    // 退场动画期间记住最近一次的菜谱 id，避免置空瞬间内容重建崩溃
+    var lastDetailId by remember { mutableStateOf<String?>(null) }
+    if (detailRecipeId != null) lastDetailId = detailRecipeId
 
     BackHandler(enabled = detailRecipeId != null) {
         AppLog.d("Nav") { "back: close detail" }
@@ -159,19 +170,28 @@ private fun AppRoot(widthSizeClass: WindowWidthSizeClass) {
                         onOpenRecipe = { detailRecipeId = it },
                     )
                 }
-                // 详情作为覆盖层保留底层页面组合，关闭时列表与滚动位置不丢失
-                detailRecipeId?.let { id ->
+                // 详情作为覆盖层保留底层页面组合，关闭时列表与滚动位置不丢失；
+                // 滑入 + 淡入走 GPU 位移/透明度合成，低端机也保持流畅
+                AnimatedVisibility(
+                    visible = detailRecipeId != null,
+                    enter = slideInVertically(
+                        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                    ) { it } + fadeIn(tween(durationMillis = 180)),
+                    exit = fadeOut(tween(durationMillis = 150)),
+                ) {
                     Box(Modifier.fillMaxSize()) {
                         Surface(
                             Modifier.fillMaxSize().consumeTouches(),
                             color = MaterialTheme.colorScheme.surface,
                         ) {}
-                        RecipeDetailScreen(
-                            core = core,
-                            recipeId = id,
-                            widthSizeClass = widthSizeClass,
-                            onBack = { detailRecipeId = null },
-                        )
+                        lastDetailId?.let { id ->
+                            RecipeDetailScreen(
+                                core = core,
+                                recipeId = id,
+                                widthSizeClass = widthSizeClass,
+                                onBack = { detailRecipeId = null },
+                            )
+                        }
                     }
                 }
             }
