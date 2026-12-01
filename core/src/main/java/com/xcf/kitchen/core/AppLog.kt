@@ -38,6 +38,7 @@ object AppLog {
     private val recent = ArrayDeque<String>()
     private val timeFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault())
     private var logDir: File? = null
+    private var appContext: Context? = null
 
     /** 默认全量输出（debug/release 一致），崩溃排查优先于性能开销。 */
     @Volatile
@@ -63,6 +64,7 @@ object AppLog {
             initialized = true
             verboseEnabled = true
             val app = context.applicationContext
+            appContext = app
             val external = try {
                 app.getExternalFilesDir("logs")
             } catch (t: Throwable) {
@@ -260,6 +262,8 @@ object AppLog {
                 recent.addFirst("[E] Crash: uncaught on ${thread.name}")
                 persistLocked("E", "Crash", text, toCrashFile = true)
             }
+            // 闪退时用户进不了应用界面，直接把完整日志导出到公开下载目录
+            appContext?.let { exportLogs(it) }
             Log.e("$DEFAULT_TAG-Crash", "uncaught on ${thread.name}", throwable)
             val fallback = crashHandler
             if (fallback != null) {
