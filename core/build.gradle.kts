@@ -45,6 +45,8 @@ dependencies {
     // AAR 内含各 ABI 的 libjnidispatch.so，@aar 记法同时保证非传递解析。
     api("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
     implementation(libs.kotlinx.coroutines.android)
+    // KitchenApplication 实现 Coil ImageLoaderFactory（全局缓存策略），app/tv 共用
+    implementation(libs.coil.compose)
 }
 
 // ---------------------------------------------------------------------------

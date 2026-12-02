@@ -141,6 +141,18 @@ jobs:
             echo "signature verified: $APK"
           done
 
+      # 按 设备端（mobile / tv）× ABI（32 位 / 64 位 / x86_64）重命名，用户按设备直接下载
+      - name: Rename APKs by device × ABI
+        run: |
+          V="$VERSION_NAME"
+          mv app/build/outputs/apk/release/app-arm64-v8a-release.apk     "XcfKitchen-mobile-${V}-arm64-v8a.apk"
+          mv app/build/outputs/apk/release/app-armeabi-v7a-release.apk   "XcfKitchen-mobile-${V}-armeabi-v7a.apk"
+          mv app/build/outputs/apk/release/app-x86_64-release.apk        "XcfKitchen-mobile-${V}-x86_64.apk"
+          mv tv/build/outputs/apk/release/tv-arm64-v8a-release.apk       "XcfKitchen-tv-${V}-arm64-v8a.apk"
+          mv tv/build/outputs/apk/release/tv-armeabi-v7a-release.apk     "XcfKitchen-tv-${V}-armeabi-v7a.apk"
+          mv tv/build/outputs/apk/release/tv-x86_64-release.apk          "XcfKitchen-tv-${V}-x86_64.apk"
+          ls -l XcfKitchen-*.apk
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -152,14 +164,24 @@ jobs:
           body: |
             下厨房 Android 客户端 ${{ github.ref_name }}
 
-            - `app-release.apk`：手机/平板版，已签名（arm64-v8a / armeabi-v7a / x86_64）
-            - `tv-release.apk`：Android TV 版（Leanback 启动器，遥控器操作），已签名
+            **按设备端 × CPU 架构选择安装包**（绝大多数手机/电视选 `arm64-v8a` 即 64 位）：
+
+            | 设备端 | 64 位（推荐） | 32 位 |
+            |---|---|---|
+            | 手机/平板 mobile | `XcfKitchen-mobile-<版本>-arm64-v8a.apk` | `XcfKitchen-mobile-<版本>-armeabi-v7a.apk` |
+            | Android TV tv | `XcfKitchen-tv-<版本>-arm64-v8a.apk` | `XcfKitchen-tv-<版本>-armeabi-v7a.apk` |
+
+            - `*-x86_64.apk`：模拟器 / 少数 x86 设备
             - `*.aab`：Play 商店上传用（app / tv 各一）
             - versionName `${{ env.VERSION_NAME }}`（versionCode ${{ env.VERSION_CODE }}）
-            - Rust 核心（UniFFI）已随包交叉编译三个 ABI
+            - 各包仅含对应 ABI 的 Rust 核心（UniFFI），体积更小
           files: |
-            app/build/outputs/apk/release/app-release.apk
-            tv/build/outputs/apk/release/tv-release.apk
+            XcfKitchen-mobile-${{ env.VERSION_NAME }}-arm64-v8a.apk
+            XcfKitchen-mobile-${{ env.VERSION_NAME }}-armeabi-v7a.apk
+            XcfKitchen-mobile-${{ env.VERSION_NAME }}-x86_64.apk
+            XcfKitchen-tv-${{ env.VERSION_NAME }}-arm64-v8a.apk
+            XcfKitchen-tv-${{ env.VERSION_NAME }}-armeabi-v7a.apk
+            XcfKitchen-tv-${{ env.VERSION_NAME }}-x86_64.apk
             app/build/outputs/bundle/release/app-release.aab
             tv/build/outputs/bundle/release/tv-release.aab
         env:

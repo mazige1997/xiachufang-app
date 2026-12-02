@@ -150,6 +150,7 @@ fun SearchScreen(
                         key = { index, cell ->
                             "${index}_${cell.recipeId.ifBlank { cell.title.ifBlank { "c" } }}"
                         },
+                        contentType = { _, _ -> "recipe" },
                     ) { _, cell ->
                         RecipeCard(
                             title = cell.title,

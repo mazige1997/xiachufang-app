@@ -70,6 +70,7 @@ fun PopularScreen(
                         key = { index, cell ->
                             "${index}_${cell.recipeId.ifBlank { cell.name.ifBlank { "c" } }}"
                         },
+                        contentType = { _, _ -> "recipe" },
                     ) { _, cell ->
                         RecipeCard(
                             title = cell.name,

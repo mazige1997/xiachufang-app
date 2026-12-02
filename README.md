@@ -176,10 +176,25 @@ Gradle 默认读取上述公开文件；如需临时换密钥，可用环境变�
 git tag v1.0.0 && git push origin v1.0.0
 ```
 
-Actions 自动执行：测试 → 签名构建 release（app + tv 各自 APK + AAB；versionName = tag 去掉
-`v` 前缀，versionCode = 提交数）→ `apksigner verify` 验签 → 用成熟 Action
-`softprops/action-gh-release@v2` 创建 Release 并上传安装包（自动释放说明）。
+Actions 自动执行：测试 → 签名构建 release（app + tv；versionName = tag 去掉
+`v` 前缀，versionCode = 提交数）→ `apksigner verify` 验签 → 按 设备端 × ABI 重命名 →
+用成熟 Action `softprops/action-gh-release@v2` 创建 Release 并上传安装包（自动释放说明）。
 CI 不再依赖任何 GitHub Secrets；发布前 `apksigner verify --print-certs` 强制核对证书。
+
+### 1.1) 安装包命名（设备端 × ABI 双维度区分）
+
+`splits abi` 已开启，每个 APK 只打包对应 ABI 的 `libxcf_core.so`，体积约为通用包 1/3：
+
+| 文件 | 设备端 | CPU 架构 |
+|---|---|---|
+| `XcfKitchen-mobile-<版本>-arm64-v8a.apk` | 手机/平板 | 64 位（**绝大多数手机选这个**） |
+| `XcfKitchen-mobile-<版本>-armeabi-v7a.apk` | 手机/平板 | 32 位（老设备） |
+| `XcfKitchen-mobile-<版本>-x86_64.apk` | 手机/平板 | 模拟器 |
+| `XcfKitchen-tv-<版本>-arm64-v8a.apk` | Android TV | 64 位（**绝大多数电视选这个**） |
+| `XcfKitchen-tv-<版本>-armeabi-v7a.apk` | Android TV | 32 位（老电视/盒子） |
+| `XcfKitchen-tv-<版本>-x86_64.apk` | Android TV | 模拟器 |
+
+TV 包（`com.xcf.kitchen.tv`）带 Leanback 启动器入口，可与手机包并存安装。
 
 ### 2) 证书指纹（验签用）
 

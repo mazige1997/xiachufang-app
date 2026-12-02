@@ -70,6 +70,16 @@ android {
         }
     }
 
+    // 按 ABI 拆分 APK：32 位（armeabi-v7a）/ 64 位（arm64-v8a）/ x86_64（模拟器）
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("armeabi-v7a", "arm64-v8a", "x86_64")
+            isUniversalApk = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

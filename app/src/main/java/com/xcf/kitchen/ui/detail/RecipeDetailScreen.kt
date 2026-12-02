@@ -149,7 +149,11 @@ private fun DetailOnePane(d: RecipeDetail, modifier: Modifier = Modifier) {
                 SectionTitle("做法（${d.steps.size}）")
             }
         }
-        itemsIndexed(d.steps) { index, step -> StepRow(index + 1, step) }
+        itemsIndexed(
+            d.steps,
+            key = { index, _ -> "step-$index" },
+            contentType = { _, _ -> "step" },
+        ) { index, step -> StepRow(index + 1, step) }
         if (d.steps.isEmpty()) {
             item(key = "steps-empty") {
                 Text(
@@ -223,7 +227,11 @@ private fun DetailTwoPane(d: RecipeDetail, modifier: Modifier = Modifier) {
                     SectionTitle("做法（${d.steps.size}）")
                 }
             }
-            itemsIndexed(d.steps) { index, step -> StepRow(index + 1, step) }
+            itemsIndexed(
+                d.steps,
+                key = { index, _ -> "step-two-pane-$index" },
+                contentType = { _, _ -> "step" },
+            ) { index, step -> StepRow(index + 1, step) }
             if (d.steps.isEmpty()) {
                 item(key = "steps-empty-two-pane") {
                     Text(

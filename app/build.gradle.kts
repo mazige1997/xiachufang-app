@@ -74,6 +74,17 @@ android {
         }
     }
 
+    // 按 ABI 拆分 APK：32 位（armeabi-v7a）/ 64 位（arm64-v8a）/ x86_64（模拟器）
+    // 各自只打包对应的 libxcf_core.so，体积约为通用包的 1/3，启动加载更快
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("armeabi-v7a", "arm64-v8a", "x86_64")
+            isUniversalApk = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

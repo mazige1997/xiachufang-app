@@ -48,9 +48,11 @@ fun RecipeVideoPlayer(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 )
-                this.player = player
                 useController = true
             }
         },
+        // factory 只执行一次；url 变化时经 update 把新 player 挂到现有 PlayerView，
+        // 避免 PlayerView 持有已释放的旧实例（播放黑屏）
+        update = { view -> view.player = player },
     )
 }

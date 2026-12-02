@@ -118,6 +118,8 @@ private fun FeedGrid(
             key = { index, cell ->
                 "${index}_${cell.recipeId.ifBlank { cell.url.ifBlank { "c" } }}"
             },
+            // 同类条目复用同一组合栈，滚动重组成本更低
+            contentType = { _, _ -> "recipe" },
         ) { _, cell ->
             RecipeCard(
                 title = cell.title,

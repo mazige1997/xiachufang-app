@@ -176,7 +176,11 @@ private fun DetailBody(d: RecipeDetail, modifier: Modifier = Modifier) {
                 Text("做法（${d.steps.size}）", style = MaterialTheme.typography.titleMedium)
             }
         }
-        itemsIndexed(d.steps) { index, step -> StepRow(index + 1, step) }
+        itemsIndexed(
+            d.steps,
+            key = { index, _ -> "tv-step-$index" },
+            contentType = { _, _ -> "step" },
+        ) { index, step -> StepRow(index + 1, step) }
         if (d.steps.isEmpty()) {
             item(key = "steps-empty") {
                 Text(
