@@ -15,7 +15,8 @@
 | 热门榜 | 榜单网格（含上榜理由） | — | `popular_recipes` → `/v2/recipes/popular_v3.json` |
 | 分类 | 分类目录，点击分类联动搜索 | — | `category_groups` → `/v2/categories/tree_plus.json` |
 | 搜索 | 关键词搜索 + 热门词联想 | 同左（搜索框唤起电视输入法） | `search_recipes` / `popular_keywords` |
-| 菜谱详情 | 紧凑屏单栏 / 平板两栏；短视频菜谱内嵌播放器 | 左图右步骤双栏，遥控滚动；同样支持视频 | `recipe_detail` → `/v2/recipes/show_v2.json` |
+| 收藏 | 收藏网格 + 时间筛选（全部/今天/7天/30天），长按取消收藏；纯本地存储，无云端 | — | 本地 `FavoritesStore`（SharedPreferences + JSON），打开详情仍实时请求 |
+| 菜谱详情 | 紧凑屏单栏 / 平板两栏；短视频菜谱内嵌播放器；顶栏 ♥ 一键收藏 | 左图右步骤双栏，遥控滚动；同样支持视频与收藏 | `recipe_detail` → `/v2/recipes/show_v2.json` |
 
 ## 目录结构
 

@@ -45,6 +45,8 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
     implementation(libs.coil.compose)
+    // FavoriteButton 中 scope.launch 需要
+    implementation(libs.kotlinx.coroutines.android)
     // 短视频菜谱的播放器（RecipeVideoPlayer），:app 与 :tv 复用
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)

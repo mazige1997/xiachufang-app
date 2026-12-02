@@ -45,6 +45,7 @@ import com.xcf.kitchen.core.Step
 import com.xcf.kitchen.core.VideoInfo
 import com.xcf.kitchen.core.XcfClient
 import com.xcf.kitchen.designsystem.component.ErrorPane
+import com.xcf.kitchen.designsystem.component.FavoriteButton
 import com.xcf.kitchen.designsystem.component.KitchenTopAppBar
 import com.xcf.kitchen.designsystem.component.RecipeVideoPlayer
 import com.xcf.kitchen.designsystem.component.RetryableAsyncImage
@@ -69,6 +70,9 @@ fun RecipeDetailScreen(
                     IconButton(onClick = onBack) {
                         Icon(painterResource(R.drawable.ic_back), contentDescription = "返回")
                     }
+                },
+                actions = {
+                    FavoriteButton(controller.detail)
                 },
             )
         },

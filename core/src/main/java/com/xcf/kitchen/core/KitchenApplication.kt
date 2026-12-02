@@ -21,6 +21,8 @@ class KitchenApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         AppLog.initialize(this)
+        // 本地收藏（无云端）：启动即加载，详情页/收藏页首帧可用
+        FavoritesStore.init(this)
     }
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)

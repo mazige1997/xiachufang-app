@@ -46,6 +46,7 @@ import com.xcf.kitchen.designsystem.state.rememberSearchController
 import com.xcf.kitchen.designsystem.theme.KitchenTheme
 import com.xcf.kitchen.ui.category.CategoryScreen
 import com.xcf.kitchen.ui.detail.RecipeDetailScreen
+import com.xcf.kitchen.ui.favorites.FavoritesScreen
 import com.xcf.kitchen.ui.feed.FeedScreen
 import com.xcf.kitchen.ui.popular.PopularScreen
 import com.xcf.kitchen.ui.search.SearchScreen
@@ -78,6 +79,7 @@ private val TABS = listOf(
     TabItem("hot", "热门榜", R.drawable.ic_hot),
     TabItem("category", "分类", R.drawable.ic_category),
     TabItem("search", "搜索", R.drawable.ic_search),
+    TabItem("favorites", "收藏", R.drawable.ic_fav),
 )
 
 /** 竖屏手机 2 列 → 平板/展开宽度 3-4 列（自适应屏幕尺寸的核心策略）。 */
@@ -163,6 +165,10 @@ private fun AppRoot(widthSizeClass: WindowWidthSizeClass) {
                     "category" -> CategoryScreen(
                         controller = categoryController,
                         onSelectCategory = ::searchFromCategory,
+                    )
+                    "favorites" -> FavoritesScreen(
+                        columns = columnsFor(widthSizeClass),
+                        onOpenRecipe = { detailRecipeId = it },
                     )
                     else -> SearchScreen(
                         controller = searchController,

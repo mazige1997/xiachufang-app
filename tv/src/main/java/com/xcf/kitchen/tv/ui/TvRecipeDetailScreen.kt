@@ -42,6 +42,7 @@ import com.xcf.kitchen.core.Step
 import com.xcf.kitchen.core.VideoInfo
 import com.xcf.kitchen.core.XcfClient
 import com.xcf.kitchen.designsystem.component.ErrorPane
+import com.xcf.kitchen.designsystem.component.FavoriteButton
 import com.xcf.kitchen.designsystem.component.RecipeVideoPlayer
 import com.xcf.kitchen.designsystem.component.RetryableAsyncImage
 import com.xcf.kitchen.designsystem.state.rememberRecipeDetailController
@@ -87,6 +88,9 @@ internal fun TvRecipeDetailScreen(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Spacer(Modifier.weight(1f))
+                // TV 同样支持收藏：焦点可落、遥控确认切换
+                FavoriteButton(controller.detail)
             }
             when {
                 controller.loading && controller.detail == null -> {
